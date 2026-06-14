@@ -52,8 +52,8 @@ export default function ServiceManagement() {
         cache: "no-store"
       });
       if (!res.ok) throw new Error();
-      const data = await res.json();
-      
+      const resdata = await res.json();
+      const data = resdata.data || resdata;
       if (!data || data.length === 0) {
         setHasMore(false);
         if (isInitial) setServices([]);

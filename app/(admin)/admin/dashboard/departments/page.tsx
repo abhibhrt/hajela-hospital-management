@@ -46,8 +46,8 @@ export default function DepartmentManagement() {
 
       const res = await fetch(`/api/departments?page=${pageNumber}&limit=${LIMIT}`);
       if (!res.ok) throw new Error();
-      const data = await res.json();
-      
+      const resdata = await res.json();
+      const data = resdata.data || resdata;
       if (!data || data.length === 0) {
         setHasMore(false);
         if (isInitial) setDepartments([]);

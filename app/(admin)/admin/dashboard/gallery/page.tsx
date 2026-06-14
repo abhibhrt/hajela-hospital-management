@@ -53,8 +53,8 @@ export default function GalleryManagement() {
       const url = `${baseUrl}${separator}page=${pageNumber}&limit=${LIMIT}`;
 
       const res = await fetch(url, { cache: "no-store" });
-      const data = await res.json();
-
+      const resdata = await res.json();
+      const data = resdata.data || resdata;
       if (!res.ok) {
         throw new Error(data.error || "Failed to fetch gallery records");
       }

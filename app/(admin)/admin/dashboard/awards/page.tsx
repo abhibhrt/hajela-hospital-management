@@ -53,8 +53,8 @@ export default function AwardManagement() {
 
       const res = await fetch(`/api/awards?page=${pageNumber}&limit=${LIMIT}`);
       if (!res.ok) throw new Error();
-      const data = await res.json();
-      
+      const resdata = await res.json();
+      const data = resdata.data || resdata;
       // MongoDB array sorting integration pipeline fallback
       const sortedData = data.sort((a: IAwardData, b: IAwardData) => (a.order || 999) - (b.order || 999));
 

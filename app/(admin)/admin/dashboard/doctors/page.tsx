@@ -60,8 +60,8 @@ export default function DoctorManagement() {
 
       const res = await fetch(`/api/doctors?page=${pageNumber}&limit=${LIMIT}`);
       if (!res.ok) throw new Error();
-      const data = await res.json();
-      
+      const resdata = await res.json();
+      const data = resdata.data || resdata;
       if (!data || data.length === 0) {
         setHasMore(false);
         if (isInitial) setDoctors([]);
