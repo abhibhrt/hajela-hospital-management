@@ -6,7 +6,6 @@ if (!MONGODB_URI) {
   throw new Error('Please define the MONGODB_URI environment variable');
 }
 
-// 🔴 Connection options for better performance
 const opts = {
   bufferCommands: false,
   maxPoolSize: 10,

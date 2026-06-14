@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 import { MetadataRoute } from 'next';
 
 const BASE_URL = 'https://hajelahospital.com';
@@ -8,7 +10,6 @@ interface IDynamicSlug {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  
   const staticRoutes = [
     '',
     '/about',
@@ -28,6 +29,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: route === '' ? 1.0 : 0.8,
   }));
 
+  // 2. Fetch Dynamic Services Slugs
   let serviceRoutes: MetadataRoute.Sitemap = [];
   try {
     const res = await fetch(`${BASE_URL}/api/services`, { cache: 'no-store' });
@@ -44,6 +46,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error('Failed to parse services map tokens:', error);
   }
 
+  // 3. Fetch Dynamic Doctors Slugs
   let doctorRoutes: MetadataRoute.Sitemap = [];
   try {
     const res = await fetch(`${BASE_URL}/api/doctors`, { cache: 'no-store' });

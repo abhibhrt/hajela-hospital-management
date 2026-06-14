@@ -36,7 +36,9 @@ export default function LoginPage() {
       if (!res.ok) {
         throw new Error(data.error || "Authentication failed");
       }
+      
       router.push("/admin/dashboard");
+      router.refresh();
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -51,7 +53,6 @@ export default function LoginPage() {
           onSubmit={handleLogin}
           className="bg-[#11141a] border border-zinc-800/80 rounded-md p-6 shadow-xl space-y-5"
         >
-          {/* Header */}
           <div className="text-center space-y-1.5">
             <h1 className="text-xl font-semibold text-white tracking-wide">
               Admin Portal
@@ -63,7 +64,6 @@ export default function LoginPage() {
 
           <hr className="border-zinc-800/80" />
 
-          {/* Error Message */}
           {error && (
             <div className="bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs p-3 rounded-md flex items-center gap-2.5 animate-in fade-in duration-200">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -71,9 +71,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* Input Fields */}
           <div className="space-y-4">
-            {/* Email Field */}
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-zinc-400 block">
                 Email Address
@@ -91,7 +89,6 @@ export default function LoginPage() {
               </div>
             </div>
 
-            {/* Password Field */}
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-zinc-400 block">
                 Password
@@ -110,7 +107,6 @@ export default function LoginPage() {
             </div>
           </div>
 
-          {/* Submit Button */}
           <button
             disabled={loading}
             className="cursor-pointer w-full bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-50 disabled:pointer-events-none text-white rounded-md py-2.5 text-xs font-medium tracking-wide transition-colors duration-200 flex items-center justify-center gap-2 shadow-lg"
@@ -126,7 +122,6 @@ export default function LoginPage() {
           </button>
         </form>
 
-        {/* Footer/Security Text */}
         <p className="text-center text-zinc-600 text-xs mt-5 tracking-wide">
           Secured with SSL encryption • Authorized personnel only
         </p>

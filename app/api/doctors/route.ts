@@ -3,16 +3,17 @@ import db_connect from "@/lib/db";
 import { doctor } from "../models/doctor";
 
 export const dynamic = 'force-dynamic';
-export const revalidate = 3600;
 
 export async function GET(request: Request) {
   try {
     await db_connect();
 
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get("page") || "1", 10);
-    const limit = parseInt(searchParams.get("limit") || "6", 10);
+    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
+    const limit = Math.max(1, parseInt(searchParams.get("limit") || "6", 10));
     const skip = (page - 1) * limit;
+
+    const total_doctors = await doctor.countDocuments({});
 
     const doctors = await doctor
       .find({})
@@ -22,12 +23,23 @@ export async function GET(request: Request) {
       .limit(limit)
       .lean();
 
-    return NextResponse.json(doctors, {
-      status: 200,
-      headers: {
-        'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+    return NextResponse.json(
+      {
+        data: doctors,
+        pagination: {
+          total: total_doctors,
+          page,
+          limit,
+          total_pages: Math.ceil(total_doctors / limit)
+        }
       },
-    });
+      {
+        status: 200,
+        headers: {
+          'Cache-Control': 'no-store, max-age=0, must-revalidate',
+        },
+      }
+    );
   } catch (error) {
     console.error("Doctors API Error:", error);
     return NextResponse.json(

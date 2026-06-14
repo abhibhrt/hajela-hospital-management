@@ -4,7 +4,6 @@ import { department } from '@/app/api/models/department';
 import { upload_image, delete_image } from '@/lib/cloudinary';
 
 export const dynamic = 'force-dynamic';
-export const revalidate = 3600;
 
 export async function GET(req: Request) {
   try {
@@ -15,6 +14,8 @@ export async function GET(req: Request) {
     const limit = Math.max(1, parseInt(searchParams.get('limit') || '6', 10));
     const skip = (page - 1) * limit;
     
+    const total_departments = await department.countDocuments({});
+
     const depts = await department
       .find({})
       .select('-__v')
@@ -23,12 +24,23 @@ export async function GET(req: Request) {
       .limit(limit)
       .lean();
 
-    return NextResponse.json(depts, {
-      status: 200,
-      headers: {
-        'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+    return NextResponse.json(
+      {
+        data: depts,
+        pagination: {
+          total: total_departments,
+          page,
+          limit,
+          total_pages: Math.ceil(total_departments / limit)
+        }
       },
-    });
+      { 
+        status: 200,
+        headers: {
+          'Cache-Control': 'no-store, max-age=0, must-revalidate',
+        }
+      }
+    );
   } catch (error) {
     console.error(error);
     return NextResponse.json(

@@ -4,16 +4,17 @@ import { Award } from "@/app/api/models/award";
 import { upload_image } from "@/lib/cloudinary";
 
 export const dynamic = 'force-dynamic';
-export const revalidate = 0;
 
 export async function GET(request: Request) {
   try {
     await db_connect();
 
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get("page") || "1", 10);
-    const limit = parseInt(searchParams.get("limit") || "8", 10);
+    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
+    const limit = Math.max(1, parseInt(searchParams.get("limit") || "8", 10));
     const skip = (page - 1) * limit;
+
+    const total_awards = await Award.countDocuments({});
 
     const awards = await Award.find({})
       .sort({ order: 1, year: -1 })
@@ -21,12 +22,23 @@ export async function GET(request: Request) {
       .limit(limit)
       .lean();
 
-    return NextResponse.json(awards, { 
-      status: 200,
-      headers: {
-        'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+    return NextResponse.json(
+      {
+        data: awards,
+        pagination: {
+          total: total_awards,
+          page,
+          limit,
+          total_pages: Math.ceil(total_awards / limit)
+        }
       },
-    });
+      { 
+        status: 200,
+        headers: {
+          'Cache-Control': 'no-store, max-age=0, must-revalidate',
+        },
+      }
+    );
   } catch (error) {
     console.error("GET Awards Error:", error);
     return NextResponse.json(

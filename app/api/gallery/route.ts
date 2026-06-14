@@ -4,7 +4,6 @@ import { gallery } from "@/app/api/models/gallery";
 import { upload_image } from "@/lib/cloudinary";
 
 export const dynamic = 'force-dynamic';
-export const revalidate = 0;
 
 export async function GET(req: Request) {
   try {
@@ -12,11 +11,13 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const category = searchParams.get("category");
-    const page = parseInt(searchParams.get("page") || "1", 10);
-    const limit = parseInt(searchParams.get("limit") || "9", 10);
+    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
+    const limit = Math.max(1, parseInt(searchParams.get("limit") || "9", 10));
     const skip = (page - 1) * limit;
 
     const query = category && category !== "all" ? { category } : {};
+
+    const total_photos = await gallery.countDocuments(query);
 
     const photos = await gallery
       .find(query)
@@ -25,7 +26,23 @@ export async function GET(req: Request) {
       .limit(limit)
       .lean();
 
-    return NextResponse.json(photos, { status: 200 });
+    return NextResponse.json(
+      {
+        data: photos,
+        pagination: {
+          total: total_photos,
+          page,
+          limit,
+          total_pages: Math.ceil(total_photos / limit)
+        }
+      },
+      { 
+        status: 200,
+        headers: {
+          'Cache-Control': 'no-store, max-age=0, must-revalidate',
+        }
+      }
+    );
   } catch (error) {
     console.error("GET GALLERY ERROR:", error);
     return NextResponse.json(

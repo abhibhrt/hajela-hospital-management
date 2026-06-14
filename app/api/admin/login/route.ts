@@ -1,15 +1,12 @@
-"use server"
 import { NextRequest, NextResponse } from "next/server";
-import  dbConnect  from "@/lib/db";
+import dbConnect from "@/lib/db";
 import { user as User } from "@/app/api/models/user";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 
 export async function POST(req: NextRequest) {
   try {
-
     await dbConnect();
-
 
     const { email, password } = await req.json();
 
@@ -20,7 +17,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-
     const foundUser = await User.findOne({ email: email.toLowerCase().trim() });
 
     if (!foundUser) {
@@ -29,7 +25,6 @@ export async function POST(req: NextRequest) {
         { status: 401 }
       );
     }
-
 
     const isPasswordMatch = await bcrypt.compare(password, foundUser.password_hash);
 
@@ -40,10 +35,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-
     const JWT_SECRET = process.env.JWT_SECRET;
     if (!JWT_SECRET) {
-      console.error("JWT_SECRET is missing in environment variables!");
+      console.error("JWT_SECRET is missing!");
       return NextResponse.json(
         { error: "Internal server configuration error" },
         { status: 500 }
@@ -60,18 +54,16 @@ export async function POST(req: NextRequest) {
       { expiresIn: "1d" }
     );
 
-
     const response = NextResponse.json({
       success: true,
       message: "Login successful",
       must_change_password: foundUser.must_change_password,
     });
 
-
     response.cookies.set("admin_token", token, {
       httpOnly: true, 
-      secure: process.env.NODE_ENV === "production", 
-      sameSite: "strict",
+      secure: true, 
+      sameSite: "lax",
       maxAge: 60 * 60 * 24,
       path: "/",
     });
