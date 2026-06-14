@@ -2,7 +2,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import Image from "next/image";
 import {
   CalendarDays,
@@ -37,39 +37,92 @@ const getIcon = (type?: string) => {
 export default function NewsPage() {
   const [newsData, setNewsData] = useState<NewsItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [loadedImages, setLoadedImages] = useState<Record<string, boolean>>({});
 
-  useEffect(() => {
-    const fetchNews = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        
-        const response = await fetch("/api/gallery?category=news"); 
-        
-        if (!response.ok) {
-          throw new Error("Failed to fetch news updates");
-        }
-        
-        const data = await response.json();
-        
-        // Safety layout extractor layer to normalize array collection responses
-        const extractedData = data.data || data;
-        if (Array.isArray(extractedData)) {
-          setNewsData(extractedData);
-        } else {
-          throw new Error("Invalid response format received from server.");
-        }
-      } catch (err: any) {
-        setError(err.message || "Something went wrong");
-      } finally {
-        setLoading(false);
-      }
-    };
+  // STREAM PAGINATION MANAGEMENT STATES
+  const [page, setPage] = useState<number>(1);
+  const [hasMore, setHasMore] = useState<boolean>(true);
 
-    fetchNews();
+  // Intersection observer boundary anchor reference
+  const observerTarget = useRef<HTMLDivElement | null>(null);
+
+  // Unified Data Pipe Fetch Engine
+  const fetchNews = useCallback(async (pageNumber: number) => {
+    try {
+      if (pageNumber === 1) {
+        setLoading(true);
+      } else {
+        setLoadingMore(true);
+      }
+      setError(null);
+      
+      // Requesting chunked payload segments (limit=4 fits flawlessly into 2-column card maps)
+      const response = await fetch(`/api/gallery?category=news&page=${pageNumber}&limit=4`); 
+      
+      if (!response.ok) {
+        throw new Error("Failed to fetch news updates");
+      }
+      
+      const data = await response.json();
+      const extractedData = data.data || data;
+
+      if (Array.isArray(extractedData)) {
+        if (extractedData.length === 0) {
+          setHasMore(false);
+        } else {
+          setNewsData((prev) => {
+            const combined = pageNumber === 1 ? extractedData : [...prev, ...extractedData];
+            // Filter duplicates away using a key mapping tracker loop
+            const uniqueMap = new Map();
+            combined.forEach((item) => uniqueMap.set(item._id, item));
+            return Array.from(uniqueMap.values());
+          });
+
+          // Terminate active observers if block bounds dropped under minimum threshold
+          if (extractedData.length < 4) {
+            setHasMore(false);
+          }
+        }
+      } else {
+        throw new Error("Invalid response format received from server.");
+      }
+    } catch (err: any) {
+      setError(err.message || "Something went wrong");
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
   }, []);
+
+  // System hook initialization loop
+  useEffect(() => {
+    fetchNews(1);
+  }, [fetchNews]);
+
+  // VP BOUNDS SCROLL DETECTION HOOK
+  useEffect(() => {
+    const target = observerTarget.current;
+    if (!target || !hasMore || loading || loadingMore) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          const nextPage = page + 1;
+          setPage(nextPage);
+          fetchNews(nextPage);
+        }
+      },
+      { threshold: 0.1, rootMargin: "250px" } // Pulls blocks down exactly 250px prior to screen edge visibility hits
+    );
+
+    observer.observe(target);
+
+    return () => {
+      if (target) observer.unobserve(target);
+    };
+  }, [page, hasMore, loading, loadingMore, fetchNews]);
 
   const handleImageLoad = (id: string) => {
     setLoadedImages((prev) => ({ ...prev, [id]: true }));
@@ -93,52 +146,50 @@ export default function NewsPage() {
           <p className="text-cyan-600 uppercase tracking-[4px] font-bold text-sm mb-4">
             Hajela Hospital Updates
           </p>
-
           <h1 className="text-4xl lg:text-6xl font-black text-slate-900 tracking-tight leading-tight">
             News
           </h1>
-
           <p className="mt-6 text-slate-600 text-sm sm:text-lg leading-relaxed max-w-3xl mx-auto">
             Explore Hajela Hospital’s latest recognitions, healthcare achievements, awards, medical
             excellence stories, and national healthcare rankings.
           </p>
         </div>
 
-        {/* LOADING STATE */}
-        {loading && (
+        {/* COMPONENT LOADING SHELL FRAME */}
+        {loading && newsData.length === 0 && (
           <div className="flex flex-col items-center justify-center py-20 gap-4">
             <Loader2 className="w-10 h-10 text-cyan-600 animate-spin" />
             <p className="text-slate-500 text-sm font-medium">Loading latest news...</p>
           </div>
         )}
 
-        {/* ERROR STATE */}
-        {error && (
-          <div className="text-center py-12 bg-red-50 rounded-[32px] border border-red-100 max-w-2xl mx-auto p-8 mb-12">
+        {/* ERROR SCREEN */}
+        {error && newsData.length === 0 && (
+          <div className="text-center py-12 bg-red-50 rounded-[32px] border border-red-100 max-w-2xl mx-auto p-8 mb-12 shadow-sm">
             <p className="text-red-600 font-semibold text-lg">Error Loading Updates</p>
             <p className="text-red-500 text-sm mt-1">{error}</p>
           </div>
         )}
 
-        {/* EMPTY STATE */}
+        {/* EMPTY REGISTRY NOTIFICATION BLOCK */}
         {!loading && !error && newsData.length === 0 && (
           <div className="text-center py-20 text-slate-500 font-medium">
             No news updates available at the moment.
           </div>
         )}
 
-        {/* NEWS GRID */}
-        {!loading && !error && newsData.length > 0 && (
+        {/* NEWS GRID MATRIX */}
+        {newsData.length > 0 && (
           <div className="grid md:grid-cols-2 gap-10">
             {newsData.map((item, index) => {
               const Icon = getIcon(item.iconType);
 
               return (
                 <div
-                  key={item._id}
+                  key={`${item._id}-${index}`}
                   className="group relative overflow-hidden rounded-[38px] border border-white/20 bg-white/70 backdrop-blur-2xl shadow-[0_15px_60px_rgba(15,23,42,0.08)] hover:-translate-y-4 hover:shadow-[0_25px_80px_rgba(6,182,212,0.18)] transition-all duration-700"
                 >
-                  {/* IMAGE HANDLER WITH WRAPPER MIGRATION */}
+                  {/* IMAGE HANDLER CONTAINER */}
                   <div className="relative overflow-hidden h-[260px] sm:h-[320px] lg:h-[360px] bg-slate-200">
                     {!loadedImages[item._id] && (
                       <div className="absolute inset-0 bg-gradient-to-r from-slate-200 via-slate-300 to-slate-200 animate-pulse z-10" />
@@ -177,17 +228,17 @@ export default function NewsPage() {
                     </div>
 
                     {/* TITLE */}
-                    <h2 className="mt-6 text-2xl lg:text-3xl font-black text-slate-900 leading-snug group-hover:text-cyan-600 transition-colors duration-300 line-clamp-2">
+                    <h2 className="mt-6 text-2xl lg:text-3xl font-black text-slate-900 leading-snug group-hover:text-cyan-600 transition-colors duration-300 line-clamp-2 min-h-[72px]">
                       {item.title}
                     </h2>
 
                     {/* DESCRIPTION */}
-                    <p className="mt-5 text-slate-600 leading-relaxed text-sm sm:text-base line-clamp-4">
+                    <p className="mt-5 text-slate-600 leading-relaxed text-sm sm:text-base line-clamp-4 min-h-[96px]">
                       {item.description}
                     </p>
 
                     {/* ACTION TRIGGER */}
-                    <button className="group/btn mt-8 inline-flex items-center gap-3 rounded-full bg-gradient-to-r from-blue-900 via-blue-700 to-cyan-500 px-7 py-3 text-white font-semibold shadow-[0_10px_40px_rgba(6,182,212,0.25)] hover:scale-105 transition-all duration-300">
+                    <button className="group/btn mt-8 inline-flex items-center gap-3 rounded-full bg-gradient-to-r from-blue-900 via-blue-700 to-cyan-500 px-7 py-3 text-white font-semibold shadow-[0_10px_40px_rgba(6,182,212,0.25)] hover:scale-105 transition-all duration-300 text-sm">
                       Read More
                       <ArrowRight
                         size={18}
@@ -200,6 +251,25 @@ export default function NewsPage() {
             })}
           </div>
         )}
+
+        {/* BOTTOM PAGINATION ANCHOR DEPLOYMENT */}
+        <div 
+          ref={observerTarget} 
+          className="w-full flex justify-center items-center mt-14 min-h-[60px]"
+        >
+          {loadingMore && hasMore && (
+            <div className="flex items-center gap-2 text-slate-500 bg-white/80 border border-slate-100 px-6 py-3 rounded-full shadow-sm backdrop-blur-md">
+              <Loader2 className="animate-spin h-5 w-5 text-cyan-600" />
+              <p className="text-sm font-medium">Fetching newer bulletins...</p>
+            </div>
+          )}
+          {!hasMore && newsData.length > 0 && (
+            <p className="text-xs text-slate-400 font-medium tracking-wide bg-slate-200/60 px-5 py-2.5 rounded-full">
+              All official news archives synced successfully.
+            </p>
+          )}
+        </div>
+
       </div>
     </main>
   );

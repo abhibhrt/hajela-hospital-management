@@ -1,8 +1,10 @@
+// app/departments/page.tsx
+
 "use client";
 
 import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useState, MouseEvent } from "react";
+import { useEffect, useState, useRef, useCallback, MouseEvent } from "react";
 
 import {
   Ear,
@@ -20,6 +22,7 @@ import {
   CheckCircle2,
   Phone,
   ChevronRight,
+  Loader2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -56,31 +59,84 @@ const iconMap: Record<string, LucideIcon> = {
 export default function DepartmentsPage() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [loadedImages, setLoadedImages] = useState<Record<string, boolean>>({});
+  
+  // PAGINATION STATES
+  const [page, setPage] = useState<number>(1);
+  const [hasMore, setHasMore] = useState<boolean>(true);
 
-  useEffect(() => {
-    async function fetchDepartments() {
-      try {
-        const res = await fetch("/api/departments");
-        if (!res.ok) throw new Error("Failed to fetch data from API");
-        const data = await res.json();
-        
-        // Ensure data layout matches expected array format
-        const extractedData = data.data || data;
-        if (Array.isArray(extractedData)) {
-          setDepartments(extractedData);
-        } else {
-          throw new Error("Invalid response format from API");
-        }
-      } catch (err: any) {
-        setError(err.message || "Something went wrong");
-      } finally {
-        setLoading(false);
+  // Intersection Observer target point element reference
+  const observerTarget = useRef<HTMLDivElement | null>(null);
+
+  // Core API Fetch logic with page queries
+  const fetchDepartments = useCallback(async (pageNumber: number) => {
+    try {
+      if (pageNumber === 1) {
+        setLoading(true);
+      } else {
+        setLoadingMore(true);
       }
+      setError(null);
+
+      // API pipeline queries using conventional page parameters
+      const res = await fetch(`/api/departments?page=${pageNumber}&limit=8`);
+      if (!res.ok) throw new Error("Failed to fetch data from API");
+      
+      const data = await res.json();
+      const extractedData = data.data || data;
+
+      if (Array.isArray(extractedData)) {
+        if (extractedData.length === 0) {
+          setHasMore(false);
+        } else {
+          setDepartments((prev) => 
+            pageNumber === 1 ? extractedData : [...prev, ...extractedData]
+          );
+          // Agar backend array response limit se chhota hai toh iska matlab aage data nahi hai
+          if (extractedData.length < 8) {
+            setHasMore(false);
+          }
+        }
+      } else {
+        throw new Error("Invalid response format from API");
+      }
+    } catch (err: any) {
+      setError(err.message || "Something went wrong");
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
     }
-    fetchDepartments();
   }, []);
+
+  // Initial trigger element hook
+  useEffect(() => {
+    fetchDepartments(1);
+  }, [fetchDepartments]);
+
+  // ON-SCROLL TRIGGER ELEMENT LOGIC (Intersection Observer)
+  useEffect(() => {
+    const target = observerTarget.current;
+    if (!target || !hasMore || loading || loadingMore) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          const nextPage = page + 1;
+          setPage(nextPage);
+          fetchDepartments(nextPage);
+        }
+      },
+      { threshold: 0.1, rootMargin: "200px" } // Trigger execution points 200px before user arrives at screen bottom
+    );
+
+    observer.observe(target);
+
+    return () => {
+      if (target) observer.unobserve(target);
+    };
+  }, [page, hasMore, loading, loadingMore, fetchDepartments]);
 
   const handleImageLoad = (id: string) => {
     setLoadedImages((prev) => ({ ...prev, [id]: true }));
@@ -95,22 +151,22 @@ export default function DepartmentsPage() {
 
   const handleCallClick = (e: MouseEvent<HTMLButtonElement>, phoneNumber: string) => {
     e.preventDefault();
-    e.stopPropagation(); // Prevents navigating to the Link destination
+    e.stopPropagation();
     window.location.href = `tel:+91${phoneNumber}`;
   };
 
   return (
     <main className="relative pt-32 pb-24 overflow-hidden bg-gradient-to-b from-slate-50 via-white to-cyan-50/30 min-h-screen">
       {/* GLOW DECORATION */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[900px] rounded-full bg-cyan-400/10 blur-[160px]"></div>
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[900px] rounded-full bg-cyan-400/10 blur-[160px] pointer-events-none" />
 
-      <div className="container-custom relative z-10 mx-auto px-4">
+      <div className="container-custom relative z-10 mx-auto px-4 max-w-7xl">
         {/* HEADER */}
         <div className="text-center mb-20">
           <p className="text-cyan-600 uppercase tracking-[4px] font-bold text-sm mb-4">
             Hajela Hospital
           </p>
-          <h1 className="text-4xl lg:text-6xl font-black text-slate-900 leading-tight">
+          <h1 className="text-4xl lg:text-6xl font-black text-slate-900 tracking-tight leading-tight">
             Specialized
             <span className="bg-gradient-to-r from-cyan-500 to-blue-700 bg-clip-text text-transparent">
               {" "}Medical Departments
@@ -122,11 +178,11 @@ export default function DepartmentsPage() {
           </p>
         </div>
 
-        {/* LOADING STATE */}
-        {loading && (
-          <div className="flex justify-center items-center py-20">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cyan-600"></div>
-            <span className="ml-3 text-slate-600 font-medium">
+        {/* LOADING STATE (INITIAL) */}
+        {loading && departments.length === 0 && (
+          <div className="flex flex-col justify-center items-center py-20 gap-3">
+            <Loader2 className="animate-spin h-10 w-10 text-cyan-600" />
+            <span className="text-slate-600 font-medium">
               Fetching medical departments...
             </span>
           </div>
@@ -134,13 +190,13 @@ export default function DepartmentsPage() {
 
         {/* ERROR STATE */}
         {error && (
-          <div className="text-center p-6 bg-red-50 text-red-600 rounded-2xl max-w-xl mx-auto font-medium shadow-sm">
+          <div className="text-center p-6 bg-red-50 text-red-600 rounded-2xl max-w-xl mx-auto font-medium shadow-sm my-4">
             Error: {error}
           </div>
         )}
 
         {/* DEPARTMENTS GRID */}
-        {!loading && !error && (
+        {departments.length > 0 && (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
             {departments.map((dept, index) => {
               const DepartmentIcon = iconMap[dept.slug] || Hospital;
@@ -148,13 +204,13 @@ export default function DepartmentsPage() {
               return (
                 <Link
                   href={`/departments/${dept.slug}`}
-                  key={dept._id}
+                  key={`${dept._id}-${index}`}
                   className="group relative flex flex-col overflow-hidden rounded-[34px] border border-slate-200/80 bg-white shadow-[0_10px_40px_rgba(15,23,42,0.04)] hover:shadow-[0_25px_60px_rgba(15,23,42,0.12)] hover:-translate-y-1.5 transition-all duration-500"
                 >
                   {/* IMAGE HEADER */}
                   <div className="relative h-52 w-full overflow-hidden bg-slate-200">
                     {!loadedImages[dept._id] && (
-                      <div className="absolute inset-0 bg-gradient-to-r from-slate-200 via-slate-300 to-slate-200 animate-pulse" />
+                      <div className="absolute inset-0 bg-gradient-to-r from-slate-200 via-slate-300 to-slate-200 animate-pulse z-10" />
                     )}
                     
                     <Image
@@ -170,26 +226,26 @@ export default function DepartmentsPage() {
                       quality={80}
                     />
 
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/10"></div>
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/10 z-20" />
 
                     {/* EMERGENCY BADGE */}
                     {dept.is_emergency_dept && (
-                      <span className="absolute top-4 right-4 z-20 bg-red-500 text-white text-[10px] font-black px-3 py-1.5 rounded-full uppercase tracking-wider shadow-md animate-pulse">
+                      <span className="absolute top-4 right-4 z-30 bg-red-500 text-white text-[10px] font-black px-3 py-1.5 rounded-full uppercase tracking-wider shadow-md animate-pulse">
                         24/7 Emergency
                       </span>
                     )}
 
                     {/* DECORATIVE ICON RING */}
-                    <div className="absolute -bottom-6 left-6 z-20 w-14 h-14 rounded-[18px] bg-gradient-to-br from-cyan-500 to-blue-700 flex items-center justify-center shadow-lg group-hover:rotate-6 transition-all duration-300">
+                    <div className="absolute -bottom-6 left-6 z-30 w-14 h-14 rounded-[18px] bg-gradient-to-br from-cyan-500 to-blue-700 flex items-center justify-center shadow-lg group-hover:rotate-6 transition-all duration-300">
                       <DepartmentIcon size={24} className="text-white" />
                     </div>
                   </div>
 
                   {/* BODY CONTENT */}
                   <div className="flex flex-col flex-1 p-6 pt-9">
-                    <h2 className="text-[22px] font-black text-slate-900 leading-snug group-hover:text-cyan-600 transition-colors duration-300">
+                    <h2 className="text-[22px] font-black text-slate-900 leading-snug group-hover:text-cyan-600 transition-colors duration-300 line-clamp-1">
                       {dept.name}
-                    </h2>
+                    </h2> 
 
                     <p className="mt-3 text-slate-500 text-sm leading-relaxed line-clamp-4 min-h-[100px]">
                       {dept.description}
@@ -200,10 +256,10 @@ export default function DepartmentsPage() {
                       <p className="text-xs uppercase tracking-wider text-cyan-600 font-bold">
                         Specialist Doctor
                       </p>
-                      <p className="mt-2 text-slate-900 font-black text-lg">
+                      <p className="mt-2 text-slate-900 font-black text-lg line-clamp-1">
                         {dept.doctor_name}
                       </p>
-                      <div className="mt-3 flex items-center gap-2 text-slate-700 font-semibold">
+                      <div className="mt-3 flex items-center gap-2 text-slate-700 font-semibold text-sm">
                         <Phone size={16} className="text-cyan-600" />
                         +91 {dept.contact_number}
                       </div>
@@ -222,7 +278,7 @@ export default function DepartmentsPage() {
                                 size={14}
                                 className="text-cyan-500 mr-2 mt-0.5 flex-shrink-0"
                               />
-                              <span>{facility}</span>
+                              <span className="line-clamp-1">{facility}</span>
                             </li>
                           ))}
                         </ul>
@@ -233,13 +289,13 @@ export default function DepartmentsPage() {
                     <div className="mt-auto pt-6 grid grid-cols-2 gap-3">
                       <button
                         onClick={(e) => handleCallClick(e, dept.contact_number)}
-                        className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-700 px-4 py-3 text-white font-semibold hover:scale-[1.02] transition-all duration-300"
+                        className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-700 px-4 py-3 text-white font-semibold hover:scale-[1.02] transition-all duration-300 text-sm"
                       >
                         <Phone size={16} />
                         Call
                       </button>
 
-                      <div className="inline-flex items-center justify-center gap-1 rounded-2xl border border-slate-200 px-4 py-3 text-slate-700 font-semibold bg-white group-hover:bg-slate-50 transition-all duration-300">
+                      <div className="inline-flex items-center justify-center gap-1 rounded-2xl border border-slate-200 px-4 py-3 text-slate-700 font-semibold bg-white group-hover:bg-slate-50 transition-all duration-300 text-sm">
                         View
                         <ChevronRight size={16} />
                       </div>
@@ -250,6 +306,25 @@ export default function DepartmentsPage() {
             })}
           </div>
         )}
+
+        {/* INFINITE SCROLL TARGET ANCHOR & LOADER EFFECT */}
+        <div 
+          ref={observerTarget} 
+          className="w-full flex justify-center items-center mt-12 min-h-[50px]"
+        >
+          {loadingMore && hasMore && (
+            <div className="flex items-center gap-2 text-slate-500 bg-white/80 border border-slate-100 px-6 py-3 rounded-full shadow-sm backdrop-blur-md">
+              <Loader2 className="animate-spin h-5 w-5 text-cyan-600" />
+              <p className="text-sm font-medium">Loading more departments...</p>
+            </div>
+          )}
+          {!hasMore && departments.length > 0 && (
+            <p className="text-xs text-slate-400 font-medium tracking-wide bg-slate-100/60 px-4 py-2 rounded-full">
+              You've viewed all specialized departments.
+            </p>
+          )}
+        </div>
+
       </div>
     </main>
   );
