@@ -1,8 +1,11 @@
+// app/awards/page.tsx
+
 "use client";
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { FiAward } from "react-icons/fi";
+import { Loader2 } from "lucide-react";
 
 interface IAward {
   _id: string;
@@ -12,12 +15,13 @@ interface IAward {
   image_id: string;
   year: string;
   category: "trophy award" | "certifications";
-  order: number;  // 🔴 ADD ORDER FIELD
+  order: number;
 }
 
 export default function AwardsPage() {
   const [awards, setAwards] = useState<IAward[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [loadedImages, setLoadedImages] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -27,16 +31,26 @@ export default function AwardsPage() {
           cache: "force-cache",
           next: { revalidate: 3600 }
         });
-        if (res.ok) {
-          const data = await res.json();
-          // 🔴 SORT BY ORDER (chhoti order number pehle)
-          const sorted = data.sort((a: IAward, b: IAward) => 
+        
+        if (!res.ok) {
+          throw new Error("Failed to fetch data from API cluster");
+        }
+
+        const data = await res.json();
+        
+        // Ensure data layout matches expected array format
+        const extractedData = data.data || data;
+        if (Array.isArray(extractedData)) {
+          const sorted = extractedData.sort((a: IAward, b: IAward) => 
             (a.order || 999) - (b.order || 999)
           );
           setAwards(sorted);
+        } else {
+          throw new Error("Invalid response format from API");
         }
-      } catch (error) {
-        console.error("Failed to load awards from API cluster", error);
+      } catch (err: any) {
+        console.error(err);
+        setError(err.message || "Something went wrong");
       } finally {
         setLoading(false);
       }
@@ -44,7 +58,18 @@ export default function AwardsPage() {
     getAwards();
   }, []);
 
-  // 🔴 AB ORDER KE HISAB SE FILTER HONGE
+  const handleImageLoad = (id: string) => {
+    setLoadedImages(prev => ({ ...prev, [id]: true }));
+  };
+
+  const getOptimizedImageUrl = (url: string) => {
+    if (url?.includes("cloudinary")) {
+      return url.replace("/upload/", "/upload/q_auto,f_auto,w_800,c_limit/");
+    }
+    return url || "/placeholder.jpg";
+  };
+
+  // Filter and maintain explicit fallback sorting sequence arrays
   const trophies = awards
     .filter((item) => item.category === "trophy award")
     .sort((a, b) => (a.order || 999) - (b.order || 999));
@@ -53,16 +78,12 @@ export default function AwardsPage() {
     .filter((item) => item.category === "certifications")
     .sort((a, b) => (a.order || 999) - (b.order || 999));
 
-  const handleImageLoad = (id: string) => {
-    setLoadedImages(prev => ({ ...prev, [id]: true }));
-  };
-
   if (loading) {
     return (
       <main className="min-h-screen bg-[#020617] flex items-center justify-center text-slate-400">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-cyan-500 border-t-transparent"></div>
-          <p className="text-sm font-medium tracking-wide">Syncing Recognition Registry...</p>
+          <Loader2 className="h-8 w-8 animate-spin text-cyan-500" />
+          <p className="text-sm font-medium tracking-wide text-slate-400">Syncing Recognition Registry...</p>
         </div>
       </main>
     );
@@ -71,12 +92,12 @@ export default function AwardsPage() {
   return (
     <main className="min-h-screen bg-gradient-to-b from-[#020617] via-black to-[#020617] pt-32 pb-24 overflow-hidden">
       
-      {/* PREMIUM GLOW */}
-      <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[900px] h-[900px] bg-cyan-500/10 blur-[180px] rounded-full pointer-events-none" />
+      {/* PREMIUM GLOW BACKGROUND DECORATION */}
+      <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[900px] h-[900px] bg-cyan-500/10 blur-[180px] rounded-full pointer-events-none z-0" />
 
       <div className="container-custom relative z-10 mx-auto px-4 max-w-7xl">
         
-        {/* HEADER */}
+        {/* HERO HEADER */}
         <div className="text-center mb-24">
           <p className="text-cyan-400 uppercase tracking-[5px] text-sm font-semibold mb-5">
             Recognition & Excellence
@@ -90,8 +111,20 @@ export default function AwardsPage() {
           </p>
         </div>
 
+        {/* ERROR STATE */}
+        {error && (
+          <div className="text-center py-12 bg-red-950/20 rounded-[32px] border border-red-900/30 max-w-2xl mx-auto p-8 mb-12">
+            <p className="text-red-400 font-semibold text-lg">
+              Error Loading Records
+            </p>
+            <p className="text-red-500/80 text-sm mt-1">
+              {error}
+            </p>
+          </div>
+        )}
+
         {/* TROPHIES SECTION */}
-        {trophies.length > 0 && (
+        {!error && trophies.length > 0 && (
           <div className="mb-28">
             <div className="mb-14">
               <h2 className="text-3xl md:text-5xl font-black text-white">
@@ -113,15 +146,13 @@ export default function AwardsPage() {
                       <div className="absolute inset-0 bg-gradient-to-r from-slate-800 via-slate-700 to-slate-800 animate-pulse" />
                     )}
                     <Image
-                      src={item.image_url}
+                      src={getOptimizedImageUrl(item.image_url)}
                       alt={item.title}
                       fill
                       sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                      className={`
-                        object-cover transition-all duration-700
-                        ${loadedImages[item._id] ? 'opacity-100 scale-100' : 'opacity-0 scale-105'}
-                        group-hover:scale-110
-                      `}
+                      className={`object-cover transition-all duration-700 group-hover:scale-110 ${
+                        loadedImages[item._id] ? 'opacity-100 scale-100' : 'opacity-0 scale-105'
+                      }`}
                       onLoad={() => handleImageLoad(item._id)}
                       priority={index < 3}
                       quality={85}
@@ -130,7 +161,6 @@ export default function AwardsPage() {
                     <div className="absolute top-4 left-4 px-4 py-1.5 rounded-full bg-yellow-400/15 border border-yellow-300/20 backdrop-blur-xl text-yellow-200 text-xs font-semibold">
                       TROPHY AWARD • {item.year}
                     </div>
-                    {/* 🔴 ORDER BADGE (optional, admin ke liye helpful) */}
                     <div className="absolute top-4 right-4 px-2 py-0.5 rounded-full bg-black/50 backdrop-blur-sm text-white/60 text-[10px] font-mono">
                       #{item.order || 999}
                     </div>
@@ -152,7 +182,7 @@ export default function AwardsPage() {
         )}
 
         {/* CERTIFICATIONS SECTION */}
-        {certifications.length > 0 && (
+        {!error && certifications.length > 0 && (
           <div>
             <div className="mb-14">
               <h2 className="text-3xl md:text-5xl font-black text-white">
@@ -174,16 +204,15 @@ export default function AwardsPage() {
                       <div className="absolute inset-0 bg-gradient-to-r from-slate-800 via-slate-700 to-slate-800 animate-pulse" />
                     )}
                     <Image
-                      src={item.image_url}
+                      src={getOptimizedImageUrl(item.image_url)}
                       alt={item.title}
                       fill
                       sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 25vw"
-                      className={`
-                        object-cover transition-all duration-700
-                        ${loadedImages[item._id] ? 'opacity-100 scale-100' : 'opacity-0 scale-105'}
-                        group-hover:scale-105
-                      `}
+                      className={`object-cover transition-all duration-700 group-hover:scale-105 ${
+                        loadedImages[item._id] ? 'opacity-100 scale-100' : 'opacity-0 scale-105'
+                      }`}
                       onLoad={() => handleImageLoad(item._id)}
+                      priority={index < 4}
                       quality={80}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
@@ -208,7 +237,7 @@ export default function AwardsPage() {
         )}
 
         {/* EMPTY STATE */}
-        {awards.length === 0 && (
+        {!error && awards.length === 0 && (
           <div className="flex flex-col items-center justify-center py-20 border border-dashed border-white/10 rounded-3xl bg-white/[0.02]">
             <FiAward className="text-slate-600 h-16 w-16 mb-4 animate-pulse" />
             <p className="text-slate-400 text-lg">No records uploaded in current segment yet.</p>

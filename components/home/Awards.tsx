@@ -26,14 +26,16 @@ export default function Awards() {
   useEffect(() => {
     async function fetchAwards() {
       try {
-        const res = await fetch("/api/awards");
+        const res = await fetch("/api/awards?limit=50");
         if (res.ok) {
-          const data = await res.json();
-          // 🔴 SIRF TROPHY AWARDS FILTER KARO
-          const trophyAwards = data.filter((item: IAward) => item.category === "trophy award");
-          // Order ke hisaab se sort
-          const sorted = trophyAwards.sort((a: IAward, b: IAward) => (a.order || 999) - (b.order || 999));
-          setAwards(sorted);
+          const result = await res.json();
+          const extractedData = result.data || result;
+          
+          if (Array.isArray(extractedData)) {
+            const trophyAwards = extractedData.filter((item: IAward) => item.category === "trophy award");
+            const sorted = trophyAwards.sort((a: IAward, b: IAward) => (a.order || 999) - (b.order || 999));
+            setAwards(sorted);
+          }
         }
       } catch (error) {
         console.error("Failed to fetch awards:", error);
@@ -70,14 +72,12 @@ export default function Awards() {
   return (
     <section className="relative py-24 overflow-hidden bg-gradient-to-b from-[#020617] via-black to-[#020617]">
       
-      {/* Premium Glow Effects */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[850px] h-[850px] bg-cyan-500/10 blur-[160px] rounded-full animate-pulse" />
+      <div className="absolute top-0 Bash-1/2 -translate-x-1/2 w-[850px] h-[850px] bg-cyan-500/10 blur-[160px] rounded-full animate-pulse" />
       <div className="absolute bottom-0 right-0 w-[400px] h-[400px] bg-blue-600/10 blur-[120px] rounded-full animate-pulse delay-1000" />
       <div className="absolute top-20 left-10 w-32 h-32 bg-cyan-400/20 rounded-full blur-3xl" />
 
       <div className="container-custom relative z-10">
         
-        {/* HEADER */}
         <div className="text-center mb-16">
           <div className="inline-flex items-center gap-2 bg-cyan-400/10 backdrop-blur-sm px-5 py-2 rounded-full border border-cyan-400/20 mb-4">
             <span className="text-cyan-400 uppercase tracking-[5px] font-semibold text-xs">
@@ -96,7 +96,6 @@ export default function Awards() {
           </p>
         </div>
 
-        {/* SLIDER - Saare Trophy Awards */}
         <Swiper
           modules={[Autoplay]}
           spaceBetween={24}
@@ -117,7 +116,6 @@ export default function Awards() {
             <SwiperSlide key={item._id}>
               <div className="group relative overflow-hidden rounded-[32px] border border-white/10 bg-white/[0.04] backdrop-blur-sm hover:-translate-y-3 hover:border-cyan-400/40 transition-all duration-500 shadow-2xl hover:shadow-cyan-500/20 h-full">
                 
-                {/* IMAGE CONTAINER */}
                 <div className="relative overflow-hidden bg-slate-800/50">
                   {!loadedImages[item._id] && (
                     <div className="absolute inset-0 bg-gradient-to-r from-slate-700 via-slate-600 to-slate-700 animate-pulse z-10" />
@@ -149,7 +147,6 @@ export default function Awards() {
                   </div>
                 </div>
 
-                {/* CONTENT */}
                 <div className="p-6">
                   <h3 className="text-white text-xl md:text-2xl font-bold leading-snug line-clamp-2">
                     {item.title}
@@ -160,14 +157,12 @@ export default function Awards() {
                   <div className="mt-5 w-20 h-[3px] rounded-full bg-gradient-to-r from-yellow-400 to-orange-500 group-hover:w-32 transition-all duration-500" />
                 </div>
 
-                {/* Hover Shine Effect */}
                 <div className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 bg-gradient-to-r from-transparent via-white/10 to-transparent pointer-events-none" />
               </div>
             </SwiperSlide>
           ))}
         </Swiper>
 
-        {/* VIEW ALL BUTTON */}
         <div className="flex justify-center mt-12">
           <Link
             href="/awards"

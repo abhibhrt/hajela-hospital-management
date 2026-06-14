@@ -1,10 +1,11 @@
+// app/gallery/page.tsx
+
 "use client";
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { Loader2, ImageOff, Calendar } from "lucide-react";
 
-// Mongoose document interface ke mutabik type definition
 interface GalleryItem {
   _id: string;
   title: string;
@@ -18,12 +19,14 @@ export default function GalleryPhotosPage() {
   const [images, setImages] = useState<GalleryItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>("");
+  const [loadedImages, setLoadedImages] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const fetchEventImages = async () => {
       try {
         setLoading(true);
-        // API call me ?category=event filter lagaya hai taaki sirf events ka data aaye
+        setError("");
+        
         const response = await fetch("/api/gallery?category=event", {
           method: "GET",
           headers: {
@@ -36,7 +39,14 @@ export default function GalleryPhotosPage() {
         }
 
         const data = await response.json();
-        setImages(data);
+        
+        // Safety wrapper to extract structured collection layout payloads correctly
+        const extractedData = data.data || data;
+        if (Array.isArray(extractedData)) {
+          setImages(extractedData);
+        } else {
+          throw new Error("Invalid response payload structure received.");
+        }
       } catch (err: any) {
         setError(err.message || "Something went wrong while loading the gallery.");
       } finally {
@@ -47,11 +57,25 @@ export default function GalleryPhotosPage() {
     fetchEventImages();
   }, []);
 
+  const handleImageLoad = (id: string) => {
+    setLoadedImages((prev) => ({ ...prev, [id]: true }));
+  };
+
+  const getOptimizedImageUrl = (url: string) => {
+    if (url?.includes("cloudinary")) {
+      return url.replace("/upload/", "/upload/q_auto,f_auto,w_800,c_limit/");
+    }
+    return url || "/placeholder.jpg";
+  };
+
   return (
-    <main className="pt-32 pb-24 bg-slate-50 min-h-screen">
-      <div className="container-custom px-4 max-w-7xl mx-auto">
+    <main className="relative pt-32 pb-24 bg-slate-50 min-h-screen overflow-hidden">
+      {/* BACKGROUND GLOW */}
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[900px] bg-cyan-500/5 blur-[160px] rounded-full z-0 pointer-events-none" />
+
+      <div className="container-custom relative z-10 px-4 max-w-7xl mx-auto">
         
-        {/* HEADING */}
+        {/* HEADING SECTION */}
         <div className="text-center mb-20">
           <p className="text-cyan-600 font-semibold text-lg tracking-wider uppercase">
             Hajela Hospital Gallery
@@ -93,27 +117,36 @@ export default function GalleryPhotosPage() {
           </div>
         )}
 
-        {/* GALLERY GRID (UI UPGRADED) */}
+        {/* GALLERY GRID */}
         {!loading && !error && images.length > 0 && (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
-            {images.map((item) => (
+            {images.map((item, index) => (
               <div
                 key={item._id}
                 className="group relative overflow-hidden rounded-[35px] shadow-xl bg-white aspect-[4/3] border border-slate-100/60"
               >
                 {/* Image Container */}
-                <div className="w-full h-full overflow-hidden relative">
+                <div className="w-full h-full overflow-hidden relative bg-slate-200">
+                  {/* Native Client Shimmer Skeleton */}
+                  {!loadedImages[item._id] && (
+                    <div className="absolute inset-0 bg-gradient-to-r from-slate-200 via-slate-300 to-slate-200 animate-pulse z-10" />
+                  )}
+
                   <Image
-                    src={item.image_url}
-                    alt={item.title || "Hospital Event"}
+                    src={getOptimizedImageUrl(item.image_url)}
+                    alt={item.title || "Hospital Event Image"}
                     fill
                     sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                    priority={false}
-                    className="object-cover group-hover:scale-110 transition-transform duration-700 ease-out"
+                    priority={index < 3}
+                    quality={80}
+                    className={`object-cover transition-all duration-700 ease-out group-hover:scale-110 ${
+                      loadedImages[item._id] ? "opacity-100 scale-100" : "opacity-0 scale-105"
+                    }`}
+                    onLoad={() => handleImageLoad(item._id)}
                   />
                   
-                  {/* Dynamic Glassmorphism Overlay on Hover */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-900/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 flex flex-col justify-end p-6">
+                  {/* Dynamic Gradient / Info Overlay on Hover */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-900/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 flex flex-col justify-end p-6 z-20">
                     <div className="transform translate-y-4 group-hover:translate-y-0 transition-transform duration-500 delay-75">
                       <h3 className="text-xl font-bold text-white line-clamp-2 drop-shadow-sm">
                         {item.title}

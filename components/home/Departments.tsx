@@ -19,9 +19,14 @@ export default function DepartmentsSlider() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/departments")
+    fetch("/api/departments?limit=50")
       .then((res) => res.json())
-      .then((data) => setDepartments(data))
+      .then((result) => {
+        const extractedData = result.data || result;
+        if (Array.isArray(extractedData)) {
+          setDepartments(extractedData);
+        }
+      })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
   }, []);
@@ -39,7 +44,6 @@ export default function DepartmentsSlider() {
     <section className="relative py-24 lg:py-28 overflow-hidden bg-gradient-to-b from-slate-50 via-white to-cyan-50/30">
       <div className="container-custom relative z-10">
         
-        {/* Heading */}
         <div className="text-center mb-16">
           <p className="text-cyan-600 font-bold uppercase tracking-[4px] text-sm mb-4">
             Our Medical Services
@@ -52,7 +56,6 @@ export default function DepartmentsSlider() {
           </h2>
         </div>
 
-        {/* Slider */}
         <Swiper
           modules={[Autoplay]}
           autoplay={{ delay: 3500, disableOnInteraction: false }}
@@ -86,7 +89,6 @@ export default function DepartmentsSlider() {
           ))}
         </Swiper>
 
-        {/* View All Button */}
         <div className="flex justify-center mt-16">
           <Link
             href="/departments"

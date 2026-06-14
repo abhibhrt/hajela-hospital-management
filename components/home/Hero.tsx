@@ -19,7 +19,6 @@ import {
   Eye,
 } from "lucide-react";
 
-// Icon mapping based on department name
 const getIconForDepartment = (name: string) => {
   const nameLower = name.toLowerCase();
   if (nameLower.includes("ent")) return Ear;
@@ -45,12 +44,13 @@ export default function Hero() {
   useEffect(() => {
     async function fetchDepartments() {
       try {
-        const res = await fetch("/api/departments");
+        const res = await fetch("/api/departments?limit=50");
         if (res.ok) {
-          const data = await res.json();
-          // Sort by order field
-          const sorted = data.sort((a: any, b: any) => (a.order || 999) - (b.order || 999));
-          setDepartments(sorted);
+          const result = await res.json();
+          const extractedData = result.data || result;
+          if (Array.isArray(extractedData)) {
+            setDepartments(extractedData);
+          }
         }
       } catch (error) {
         console.error("Failed to fetch departments:", error);
@@ -61,13 +61,11 @@ export default function Hero() {
     fetchDepartments();
   }, []);
 
-  // Duplicate items for seamless marquee effect
   const marqueeItems = [...departments, ...departments];
 
   return (
     <section className="relative overflow-hidden bg-white pt-[92px]">
       
-      {/* TOP TECHNOLOGY BAR — DYNAMIC */}
       <div className="w-full overflow-hidden bg-gradient-to-r from-cyan-700 via-blue-700 to-cyan-700 py-3">
         <div className="animate-marquee inline-flex whitespace-nowrap gap-12 px-6">
           {!loading && marqueeItems.map((dept, idx) => {
@@ -81,7 +79,6 @@ export default function Hero() {
               </div>
             );
           })}
-          {/* Loading state */}
           {loading && (
             <div className="flex items-center gap-3 text-white">
               <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></div>
@@ -93,7 +90,6 @@ export default function Hero() {
         </div>
       </div>
 
-      {/* PATIENT PORTAL BUTTON */}
       <div className="flex justify-center pt-8">
         <button className="group flex items-center gap-3 rounded-2xl bg-[#00658a] px-8 py-4 text-white font-bold text-lg sm:text-2xl shadow-lg hover:bg-[#004f6d] hover:scale-[1.02] transition-all duration-300">
           <Zap size={24} className="group-hover:rotate-12 transition-all duration-300" />
@@ -101,7 +97,6 @@ export default function Hero() {
         </button>
       </div>
 
-      {/* HERO VIDEO */}
       <div className="relative mt-8 w-full h-[40svh] sm:h-[55svh] md:h-[85svh] overflow-hidden">
         <video
           autoPlay
@@ -118,12 +113,10 @@ export default function Hero() {
         <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-black/10 to-black/20" />
       </div>
 
-      {/* FEATURES CARDS */}
       <div className="bg-[#f6f8fb] py-10 lg:py-14">
         <div className="w-full px-4 sm:px-6 lg:px-10">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5 lg:gap-7">
             
-            {/* CARD 1 */}
             <div className="group flex items-center gap-5 rounded-[30px] bg-white px-7 py-8 shadow-[0_10px_40px_rgba(15,23,42,0.05)] hover:shadow-[0_20px_50px_rgba(15,23,42,0.08)] hover:-translate-y-1 transition-all duration-300">
               <div className="flex items-center justify-center min-w-[70px] h-[70px] rounded-2xl bg-cyan-50 text-[#3f67ff] group-hover:bg-cyan-600 group-hover:text-white transition-all duration-300">
                 <Stethoscope size={34} />
@@ -134,7 +127,6 @@ export default function Hero() {
               </div>
             </div>
 
-            {/* CARD 2 */}
             <div className="group flex items-center gap-5 rounded-[30px] bg-white px-7 py-8 shadow-[0_10px_40px_rgba(15,23,42,0.05)] hover:shadow-[0_20px_50px_rgba(15,23,42,0.08)] hover:-translate-y-1 transition-all duration-300">
               <div className="flex items-center justify-center min-w-[70px] h-[70px] rounded-2xl bg-cyan-50 text-[#3f67ff] group-hover:bg-cyan-600 group-hover:text-white transition-all duration-300">
                 <Ambulance size={34} />
@@ -145,7 +137,6 @@ export default function Hero() {
               </div>
             </div>
 
-            {/* CARD 3 */}
             <div className="group flex items-center gap-5 rounded-[30px] bg-white px-7 py-8 shadow-[0_10px_40px_rgba(15,23,42,0.05)] hover:shadow-[0_20px_50px_rgba(15,23,42,0.08)] hover:-translate-y-1 transition-all duration-300">
               <div className="flex items-center justify-center min-w-[70px] h-[70px] rounded-2xl bg-cyan-50 text-[#3f67ff] group-hover:bg-cyan-600 group-hover:text-white transition-all duration-300">
                 <ShieldCheck size={34} />
@@ -160,7 +151,6 @@ export default function Hero() {
         </div>
       </div>
 
-      {/* Add this CSS to your globals.css if not present */}
       <style jsx global>{`
         @keyframes marquee {
           0% { transform: translateX(0); }
