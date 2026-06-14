@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
+import Image from 'next/image';
 import { 
   FiAward, FiPlus, FiTrash2, FiEdit2, FiAlertCircle, 
-  FiCamera, FiCalendar, FiTag, FiArrowUp, FiArrowDown 
+  FiCamera, FiCalendar, FiTag, FiArrowUp, FiArrowDown,
+  FiChevronDown, FiChevronUp 
 } from 'react-icons/fi';
 
 interface IAwardData {
@@ -22,6 +24,16 @@ export default function AwardManagement() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Accordion Expand State
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  // Pagination & Infinite Loading States
+  const [page, setPage] = useState<number>(1);
+  const [hasMore, setHasMore] = useState<boolean>(true);
+  const [isFetchingMore, setIsFetchingMore] = useState<boolean>(false);
+  const LIMIT = 8;
+
+  // Form States
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [year, setYear] = useState('');
@@ -32,23 +44,72 @@ export default function AwardManagement() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    fetchAwards();
-  }, []);
+  const observer = useRef<IntersectionObserver | null>(null);
 
-  async function fetchAwards() {
+  const fetchAwards = useCallback(async (pageNumber: number, isInitial: boolean = false) => {
     try {
-      const res = await fetch('/api/awards');
+      if (isInitial) setLoading(true);
+      else setIsFetchingMore(true);
+
+      const res = await fetch(`/api/awards?page=${pageNumber}&limit=${LIMIT}`);
       if (!res.ok) throw new Error();
       const data = await res.json();
-      const sorted = data.sort((a: IAwardData, b: IAwardData) => (a.order || 999) - (b.order || 999));
-      setAwards(sorted);
+      
+      // MongoDB array sorting integration pipeline fallback
+      const sortedData = data.sort((a: IAwardData, b: IAwardData) => (a.order || 999) - (b.order || 999));
+
+      if (!sortedData || sortedData.length === 0) {
+        setHasMore(false);
+        if (isInitial) setAwards([]);
+        return;
+      }
+
+      if (isInitial) {
+        setAwards(sortedData);
+      } else {
+        setAwards(prev => {
+          const existingIds = new Set(prev.map(item => item._id));
+          const uniqueNewData = sortedData.filter((item: IAwardData) => !existingIds.has(item._id));
+          const combined = [...prev, ...uniqueNewData];
+          return combined.sort((a, b) => (a.order || 999) - (b.order || 999));
+        });
+      }
+
+      if (sortedData.length < LIMIT) {
+        setHasMore(false);
+      } else {
+        setHasMore(true);
+      }
     } catch {
       setError("Failed to fetch credentials and recognitions data.");
     } finally {
       setLoading(false);
+      setIsFetchingMore(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    setPage(1);
+    setHasMore(true);
+    fetchAwards(1, true);
+  }, [fetchAwards]);
+
+  const lastElementRef = useCallback((node: HTMLDivElement | null) => {
+    if (loading || isFetchingMore) return;
+    if (observer.current) observer.current.disconnect();
+
+    observer.current = new IntersectionObserver(entries => {
+      if (entries[0].isIntersecting && hasMore) {
+        setPage(prevPage => {
+          const nextPage = prevPage + 1;
+          fetchAwards(nextPage, false);
+          return nextPage;
+        });
+      }
+    });
+
+    if (node) observer.current.observe(node);
+  }, [loading, isFetchingMore, hasMore, fetchAwards]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -59,6 +120,10 @@ export default function AwardManagement() {
       };
       reader.readAsDataURL(file);
     }
+  };
+
+  const toggleExpand = (id: string) => {
+    setExpandedId(prev => (prev === id ? null : id));
   };
 
   const resetForm = () => {
@@ -101,7 +166,9 @@ export default function AwardManagement() {
       }
       
       resetForm();
-      fetchAwards();
+      setPage(1);
+      setHasMore(true);
+      fetchAwards(1, true);
     } catch (err: any) {
       setError(err.message || "An internal structural update error occurred.");
     } finally {
@@ -109,7 +176,8 @@ export default function AwardManagement() {
     }
   };
 
-  const handleEdit = (awd: IAwardData) => {
+  const handleEdit = (awd: IAwardData, e: React.MouseEvent) => {
+    e.stopPropagation();
     setEditingId(awd._id);
     setTitle(awd.title);
     setDescription(awd.description);
@@ -119,18 +187,22 @@ export default function AwardManagement() {
     setImage(null);
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
     if (!confirm("Are you sure you want to permanently remove this recognition record?")) return;
     try {
       const res = await fetch(`/api/awards/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error();
-      fetchAwards();
+      setPage(1);
+      setHasMore(true);
+      fetchAwards(1, true);
     } catch {
       setError("Failed to complete removal request.");
     }
   };
 
-  const moveUp = async (index: number) => {
+  const moveUp = async (index: number, e: React.MouseEvent) => {
+    e.stopPropagation();
     if (index === 0) return;
     const newAwards = [...awards];
     const temp = newAwards[index];
@@ -150,10 +222,13 @@ export default function AwardManagement() {
         body: JSON.stringify({ order: award.order })
       });
     }
-    fetchAwards();
+    setPage(1);
+    setHasMore(true);
+    fetchAwards(1, true);
   };
 
-  const moveDown = async (index: number) => {
+  const moveDown = async (index: number, e: React.MouseEvent) => {
+    e.stopPropagation();
     if (index === awards.length - 1) return;
     const newAwards = [...awards];
     const temp = newAwards[index];
@@ -173,7 +248,9 @@ export default function AwardManagement() {
         body: JSON.stringify({ order: award.order })
       });
     }
-    fetchAwards();
+    setPage(1);
+    setHasMore(true);
+    fetchAwards(1, true);
   };
 
   if (loading) {
@@ -301,11 +378,11 @@ export default function AwardManagement() {
             </form>
           </div>
 
-          {/* Awards List */}
+          {/* Compact List Panel */}
           <div className="lg:col-span-2">
             <div className="mb-5">
               <h1 className="text-xl font-semibold tracking-wide text-white">Accreditations & Distinctions</h1>
-              <p className="mt-0.5 text-xs text-zinc-400">Review sequence matrix and maintain verifiable organization credentials.</p>
+              <p className="mt-0.5 text-xs text-zinc-400">Click an asset item line below to toggle full documentation node files.</p>
             </div>
 
             {awards.length === 0 ? (
@@ -314,74 +391,134 @@ export default function AwardManagement() {
                 <h3 className="mt-3 text-xs font-medium text-zinc-400">No organizational records found</h3>
               </div>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {awards.map((awd, idx) => (
-                  <div key={awd._id} className="flex flex-col justify-between rounded-md border border-zinc-800 bg-[#11141a] p-4 transition-all hover:border-zinc-700">
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="font-semibold text-white text-base leading-snug">{awd.title}</h3>
-                        <div className="flex flex-col items-end gap-1">
-                          <span className="flex items-center gap-1 shrink-0 bg-blue-500/10 text-blue-400 border border-blue-500/20 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">
-                            <FiTag className="text-[9px]" /> {awd.category === 'trophy award' ? 'Trophy' : 'Certificate'}
-                          </span>
-                          <span className="text-[10px] text-zinc-500 bg-[#090b0f] border border-zinc-800/60 px-2 py-0.5 rounded-full">
-                            Index: {awd.order || 999}
-                          </span>
-                        </div>
-                      </div>
+              <>
+                <div className="space-y-3">
+                  {awards.map((awd, idx) => {
+                    const isLastElement = awards.length === idx + 1;
+                    const isExpanded = expandedId === awd._id;
 
-                      <div className="mt-3 overflow-hidden rounded-md border border-zinc-800 h-36 w-full relative bg-[#090b0f]">
-                        {awd.image_url ? (
-                          <img src={awd.image_url} alt={awd.title} className="object-cover w-full h-full" />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-zinc-600">
-                            <FiCamera className="w-5 h-5" />
+                    return (
+                      <div 
+                        key={awd._id} 
+                        ref={isLastElement ? lastElementRef : null}
+                        onClick={() => toggleExpand(awd._id)}
+                        className={`flex flex-col rounded-md border border-zinc-800 bg-[#11141a] transition-all hover:border-zinc-700 cursor-pointer overflow-hidden ${
+                          isExpanded ? 'ring-1 ring-blue-500/30' : ''
+                        }`}
+                      >
+                        {/* Header Item Frame */}
+                        <div className="flex items-center justify-between p-4 select-none">
+                          <div className="flex items-center gap-3 flex-1 min-w-0 mr-2">
+                            <div className="h-8 w-8 shrink-0 flex items-center justify-center rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                              <FiAward className="w-4 h-4" />
+                            </div>
+                            <div className="truncate flex-1">
+                              <h3 className="font-semibold text-white text-sm sm:text-base tracking-wide truncate">{awd.title}</h3>
+                              <p className="text-xs text-zinc-400 flex items-center gap-1.5 mt-0.5">
+                                <span className="text-zinc-500">Year: {awd.year}</span>
+                                <span className="text-zinc-700">•</span>
+                                <span className="text-blue-400/90 capitalize">{awd.category === 'trophy award' ? 'Trophy' : 'Certificate'}</span>
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[10px] text-zinc-500 bg-[#090b0f] border border-zinc-800/60 px-2 py-0.5 rounded-md hidden sm:inline">
+                              Index: {awd.order || 999}
+                            </span>
+                            <div className="text-zinc-500 bg-[#090b0f] p-1.5 rounded-md border border-zinc-800">
+                              {isExpanded ? <FiChevronUp className="w-4 h-4 text-blue-500" /> : <FiChevronDown className="w-4 h-4" />}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Extended Panel Details Toggle */}
+                        {isExpanded && (
+                          <div className="px-4 pb-4 border-t border-zinc-800/60 bg-[#141820]/40 space-y-4 pt-3">
+                            
+                            {/* Graphic preview asset window */}
+                            <div className="overflow-hidden rounded-md border border-zinc-800 h-44 w-full relative bg-[#090b0f]">
+                              {awd.image_url ? (
+                                <Image 
+                                  src={awd.image_url} 
+                                  alt={awd.title} 
+                                  fill 
+                                  className="object-cover" 
+                                  sizes="(max-width: 768px) 100vw, 600px" 
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center text-zinc-600">
+                                  <FiCamera className="w-5 h-5" />
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="space-y-1">
+                              <span className="text-[10px] block font-semibold text-zinc-500 uppercase tracking-wider">Citation Context</span>
+                              <p className="text-xs text-zinc-300 leading-relaxed">{awd.description}</p>
+                            </div>
+
+                            <div className="flex items-center justify-between border-t border-zinc-800/40 pt-3 text-xs text-zinc-500">
+                              <div className="flex items-center gap-1.5">
+                                <FiCalendar className="text-blue-500" />
+                                <span>Conferred Allocation: <strong className="text-zinc-300 font-normal">{awd.year}</strong></span>
+                              </div>
+                              <span className="sm:hidden text-[10px] text-zinc-500 bg-[#090b0f] border border-zinc-800/60 px-2 py-0.5 rounded-md">
+                                Order Key: {awd.order || 999}
+                              </span>
+                            </div>
+
+                            {/* Sequential Position & Control Panel Operations footer layout */}
+                            <div className="mt-2 flex justify-end gap-1.5 border-t border-zinc-800/60 pt-3">
+                              <button 
+                                onClick={(e) => moveUp(idx, e)}
+                                disabled={idx === 0}
+                                className="flex items-center gap-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium py-1.5 px-2.5 rounded-md transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                              >
+                                <FiArrowUp className="w-3 h-3" /> Up
+                              </button>
+                              <button 
+                                onClick={(e) => moveDown(idx, e)}
+                                disabled={idx === awards.length - 1}
+                                className="flex items-center gap-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium py-1.5 px-2.5 rounded-md transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                              >
+                                <FiArrowDown className="w-3 h-3" /> Down
+                              </button>
+                              <button 
+                                onClick={(e) => handleEdit(awd, e)}
+                                className="flex items-center gap-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium py-1.5 px-2.5 rounded-md transition-colors cursor-pointer"
+                              >
+                                <FiEdit2 className="w-3 h-3" /> Edit
+                              </button>
+                              <button 
+                                onClick={(e) => handleDelete(awd._id, e)}
+                                className="flex items-center gap-1 bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 text-xs font-medium py-1.5 px-2.5 rounded-md border border-rose-900/30 transition-colors cursor-pointer"
+                              >
+                                <FiTrash2 className="w-3 h-3" /> Delete
+                              </button>
+                            </div>
+
                           </div>
                         )}
                       </div>
+                    );
+                  })}
+                </div>
 
-                      <p className="mt-2.5 text-xs text-zinc-400 line-clamp-3 leading-relaxed">{awd.description}</p>
-
-                      <div className="mt-3.5 flex items-center gap-2 border-t border-zinc-800/50 pt-2.5 text-xs text-zinc-500">
-                        <FiCalendar className="text-blue-500 text-sm" />
-                        <span>Conferred Allocation: <strong className="text-zinc-300 font-normal">{awd.year}</strong></span>
-                      </div>
-                    </div>
-
-                    {/* Action Buttons */}
-                    <div className="mt-4 flex justify-end gap-1.5 border-t border-zinc-800/60 pt-2.5">
-                      <button 
-                        onClick={() => moveUp(idx)}
-                        disabled={idx === 0}
-                        className="flex items-center gap-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium py-1.5 px-2.5 rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                      >
-                        <FiArrowUp className="w-3 h-3" /> Up
-                      </button>
-                      <button 
-                        onClick={() => moveDown(idx)}
-                        disabled={idx === awards.length - 1}
-                        className="flex items-center gap-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium py-1.5 px-2.5 rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                      >
-                        <FiArrowDown className="w-3 h-3" /> Down
-                      </button>
-                      <button 
-                        onClick={() => handleEdit(awd)}
-                        className="flex items-center gap-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium py-1.5 px-2.5 rounded-md transition-colors cursor-pointer"
-                      >
-                        <FiEdit2 className="w-3 h-3" /> Edit
-                      </button>
-                      <button 
-                        onClick={() => handleDelete(awd._id)}
-                        className="flex items-center gap-1 bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 text-xs font-medium py-1.5 px-2.5 rounded-md border border-rose-900/30 transition-colors cursor-pointer"
-                      >
-                        <FiTrash2 className="w-3 h-3" /> Delete
-                      </button>
-                    </div>
+                {isFetchingMore && (
+                  <div className="flex justify-center items-center py-4 mt-4">
+                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent"></div>
+                    <span className="text-xs text-zinc-400 ml-2">Syncing metadata chain...</span>
                   </div>
-                ))}
-              </div>
+                )}
+                
+                {!hasMore && awards.length > 0 && (
+                  <p className="text-center text-[11px] text-zinc-600 mt-6">All verified credentials and awards logs loaded</p>
+                )}
+              </>
             )}
           </div>
+
         </div>
       </div>
     </div>

@@ -2,19 +2,24 @@ import { NextResponse } from "next/server";
 import db_connect from "@/lib/db";
 import { doctor } from "../models/doctor";
 
-// 🔴 Vercel caching ke liye
 export const dynamic = 'force-dynamic';
 export const revalidate = 3600;
 
-// 🔴 GET — Sabhi doctors list ke liye
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await db_connect();
+
+    const { searchParams } = new URL(request.url);
+    const page = parseInt(searchParams.get("page") || "1", 10);
+    const limit = parseInt(searchParams.get("limit") || "6", 10);
+    const skip = (page - 1) * limit;
 
     const doctors = await doctor
       .find({})
       .select('-__v')
       .sort({ order: 1, name: 1 })
+      .skip(skip)
+      .limit(limit)
       .lean();
 
     return NextResponse.json(doctors, {
@@ -32,15 +37,25 @@ export async function GET() {
   }
 }
 
-// 🔴 POST — Naya doctor add karne ke liye (YEH ADD KARO)
 export async function POST(request: Request) {
   try {
     await db_connect();
     const body = await request.json();
     
-    const { name, slug, role, degree, experience, about, image_url, expertise, department, opd_timing, appointment_number } = body;
+    const { 
+      name, 
+      slug, 
+      role, 
+      degree, 
+      experience, 
+      about, 
+      image_url, 
+      expertise, 
+      department, 
+      opd_timing, 
+      appointment_number 
+    } = body;
 
-    // Validation
     if (!name || !slug || !role) {
       return NextResponse.json(
         { error: "Name, slug and role are required" },
@@ -48,7 +63,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Check if slug already exists
     const existingDoctor = await doctor.findOne({ slug });
     if (existingDoctor) {
       return NextResponse.json(
@@ -57,7 +71,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Create new doctor
     const newDoctor = await doctor.create({
       name,
       slug,
@@ -70,7 +83,7 @@ export async function POST(request: Request) {
       department: department || "",
       opd_timing: opd_timing || "",
       appointment_number: appointment_number || "",
-      order: 999, // Default order (last mein aayega)
+      order: 999,
     });
 
     return NextResponse.json(newDoctor, { status: 201 });

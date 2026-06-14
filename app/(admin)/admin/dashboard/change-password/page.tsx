@@ -58,7 +58,7 @@ export default function ChangePasswordPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#090b0f] pt-24 pb-16 flex items-center justify-center px-4 antialiased">
+    <main className="min-h-screen bg-[#090b0f] flex justify-center antialiased p-10">
       <div className="w-full max-w-lg relative z-10 mx-auto">
         
         {/* TOP / HEADER */}

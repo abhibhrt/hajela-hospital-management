@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
-import { FiGrid, FiPlus, FiTrash2, FiEdit2, FiAlertCircle, FiLayers } from 'react-icons/fi';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
+import Image from 'next/image';
+import { FiGrid, FiPlus, FiTrash2, FiEdit2, FiAlertCircle, FiLayers, FiChevronDown, FiChevronUp } from 'react-icons/fi';
 
 interface IDepartmentData {
   _id: string;
@@ -18,6 +19,14 @@ export default function DepartmentManagement() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Expanded card tracking state
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const [page, setPage] = useState<number>(1);
+  const [hasMore, setHasMore] = useState<boolean>(true);
+  const [isFetchingMore, setIsFetchingMore] = useState<boolean>(false);
+  const LIMIT = 6; 
+
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [description, setDescription] = useState('');
@@ -28,22 +37,68 @@ export default function DepartmentManagement() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    fetchDepartments();
-  }, []);
+  const observer = useRef<IntersectionObserver | null>(null);
 
-  async function fetchDepartments() {
+  const fetchDepartments = useCallback(async (pageNumber: number, isInitial: boolean = false) => {
     try {
-      const res = await fetch('/api/departments');
+      if (isInitial) setLoading(true);
+      else setIsFetchingMore(true);
+
+      const res = await fetch(`/api/departments?page=${pageNumber}&limit=${LIMIT}`);
       if (!res.ok) throw new Error();
       const data = await res.json();
-      setDepartments(data);
+      
+      if (!data || data.length === 0) {
+        setHasMore(false);
+        if (isInitial) setDepartments([]);
+        return;
+      }
+
+      if (isInitial) {
+        setDepartments(data);
+      } else {
+        setDepartments(prev => {
+          const existingIds = new Set(prev.map(item => item._id));
+          const uniqueNewData = data.filter((item: IDepartmentData) => !existingIds.has(item._id));
+          return [...prev, ...uniqueNewData];
+        });
+      }
+
+      if (data.length < LIMIT) {
+        setHasMore(false);
+      } else {
+        setHasMore(true);
+      }
     } catch {
       setError("Failed to fetch data");
     } finally {
       setLoading(false);
+      setIsFetchingMore(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    setPage(1);
+    setHasMore(true);
+    fetchDepartments(1, true);
+  }, [fetchDepartments]);
+
+  const lastElementRef = useCallback((node: HTMLDivElement | null) => {
+    if (loading || isFetchingMore) return;
+    if (observer.current) observer.current.disconnect();
+
+    observer.current = new IntersectionObserver(entries => {
+      if (entries[0].isIntersecting && hasMore) {
+        setPage(prevPage => {
+          const nextPage = prevPage + 1;
+          fetchDepartments(nextPage, false);
+          return nextPage;
+        });
+      }
+    });
+
+    if (node) observer.current.observe(node);
+  }, [loading, isFetchingMore, hasMore, fetchDepartments]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -54,6 +109,10 @@ export default function DepartmentManagement() {
       };
       reader.readAsDataURL(file);
     }
+  };
+
+  const toggleExpand = (id: string) => {
+    setExpandedId(prev => (prev === id ? null : id));
   };
 
   const resetForm = () => {
@@ -94,7 +153,9 @@ export default function DepartmentManagement() {
       if (!res.ok) throw new Error();
       
       resetForm();
-      fetchDepartments();
+      setPage(1);
+      setHasMore(true);
+      fetchDepartments(1, true);
     } catch {
       setError("Operation failed");
     } finally {
@@ -102,7 +163,8 @@ export default function DepartmentManagement() {
     }
   };
 
-  const handleEdit = (dept: IDepartmentData) => {
+  const handleEdit = (dept: IDepartmentData, e: React.MouseEvent) => {
+    e.stopPropagation(); // Card expand event ko rokne ke liye
     setEditingId(dept._id);
     setName(dept.name);
     setSlug(dept.slug);
@@ -112,7 +174,8 @@ export default function DepartmentManagement() {
     setImage(null);
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation(); // Card expand event ko rokne ke liye
     if (!confirm("Are you sure?")) return;
     try {
       const res = await fetch('/api/departments', {
@@ -121,7 +184,9 @@ export default function DepartmentManagement() {
         body: JSON.stringify({ id })
       });
       if (!res.ok) throw new Error();
-      fetchDepartments();
+      setPage(1);
+      setHasMore(true);
+      fetchDepartments(1, true);
     } catch {
       setError("Delete failed");
     }
@@ -247,11 +312,11 @@ export default function DepartmentManagement() {
             </form>
           </div>
 
-          {/* List Display Panel */}
+          {/* List Display Panel (Full Rows) */}
           <div className="lg:col-span-2">
             <div className="mb-5">
               <h1 className="text-xl font-semibold tracking-wide text-white">Hospital Sectors</h1>
-              <p className="mt-0.5 text-xs text-zinc-400">View and adjust active clinical departments</p>
+              <p className="mt-0.5 text-xs text-zinc-400">Click a department row to view full details</p>
             </div>
 
             {departments.length === 0 ? (
@@ -260,58 +325,107 @@ export default function DepartmentManagement() {
                 <h3 className="mt-3 text-xs font-medium text-zinc-400">No departments added yet</h3>
               </div>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {departments.map((dept) => (
-                  <div key={dept._id} className="flex flex-col justify-between rounded-md border border-zinc-800 bg-[#11141a] p-4 transition-all hover:border-zinc-700">
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <h3 className="font-semibold text-white text-base">{dept.name}</h3>
-                          <span className="text-xs text-zinc-500">Extension: /{dept.slug}</span>
+              <>
+                {/* 🛠️ CHANGED: grid-cols-2 hata kar full width single column kiya list style ke liye */}
+                <div className="space-y-3">
+                  {departments.map((dept, index) => {
+                    const isLastElement = departments.length === index + 1;
+                    const isExpanded = expandedId === dept._id;
+                    
+                    return (
+                      <div 
+                        key={dept._id} 
+                        ref={isLastElement ? lastElementRef : null}
+                        onClick={() => toggleExpand(dept._id)}
+                        className={`flex flex-col rounded-md border border-zinc-800 bg-[#11141a] transition-all hover:border-zinc-700 cursor-pointer overflow-hidden ${
+                          isExpanded ? 'ring-1 ring-blue-500/30' : ''
+                        }`}
+                      >
+                        {/* Header/Row Style Line (Hamesha dikhega) */}
+                        <div className="flex items-center justify-between p-4 select-none">
+                          <div className="flex items-center gap-4">
+                            <div>
+                              <h3 className="font-semibold text-white text-sm sm:text-base">{dept.name}</h3>
+                              <span className="text-xs text-zinc-500">Extension: /{dept.slug}</span>
+                            </div>
+                            {dept.is_emergency_dept && (
+                              <span className="bg-rose-500/10 text-rose-400 border border-rose-500/20 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-sm shrink-0">
+                                Emergency
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-zinc-500 bg-[#090b0f] p-1.5 rounded-md border border-zinc-800">
+                            {isExpanded ? <FiChevronUp className="w-4 h-4 text-blue-500" /> : <FiChevronDown className="w-4 h-4" />}
+                          </div>
                         </div>
-                        {dept.is_emergency_dept && (
-                          <span className="bg-rose-500/10 text-rose-400 border border-rose-500/20 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-sm">
-                            Emergency
-                          </span>
+
+                        {/* Expandable Panel (Sirf click hone par open hoga) */}
+                        {isExpanded && (
+                          <div className="px-4 pb-4 border-t border-zinc-800/60 bg-[#141820]/40 animate-fadeIn">
+                            {dept.image_url && (
+                              <div className="mt-3 overflow-hidden rounded-md border border-zinc-800 h-40 w-full relative bg-[#090b0f]">
+                                <Image 
+                                  src={dept.image_url} 
+                                  alt={dept.name} 
+                                  fill
+                                  sizes="(max-w-7xl) 100vw, 70vw"
+                                  className="object-cover"
+                                  loading="lazy"
+                                />
+                              </div>
+                            )}
+
+                            <div className="mt-3">
+                              <h4 className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Overview</h4>
+                              <p className="mt-1 text-xs text-zinc-300 leading-relaxed">{dept.description}</p>
+                            </div>
+
+                            {dept.facilities.length > 0 && (
+                              <div className="mt-4">
+                                <h4 className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider mb-2">Available Facilities</h4>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {dept.facilities.map((fac, i) => (
+                                    <span key={i} className="flex items-center gap-1.5 bg-[#090b0f] text-zinc-300 text-[11px] px-2 py-1 rounded-md border border-zinc-800/60">
+                                      <FiLayers className="text-blue-500 text-[9px]" /> {fac}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Action Buttons inside Expand area */}
+                            <div className="mt-4 flex justify-end gap-2 border-t border-zinc-800/60 pt-3">
+                              <button 
+                                onClick={(e) => handleEdit(dept, e)}
+                                className="flex items-center gap-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium py-1.5 px-3 rounded-md transition-colors cursor-pointer"
+                              >
+                                <FiEdit2 className="w-3 h-3" /> Edit
+                              </button>
+                              <button 
+                                onClick={(e) => handleDelete(dept._id, e)}
+                                className="flex items-center gap-1.5 bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 text-xs font-medium py-1.5 px-3 rounded-md border border-rose-900/30 transition-colors cursor-pointer"
+                              >
+                                <FiTrash2 className="w-3 h-3" /> Delete
+                              </button>
+                            </div>
+                          </div>
                         )}
                       </div>
+                    );
+                  })}
+                </div>
 
-                      {dept.image_url && (
-                        <div className="mt-3 overflow-hidden rounded-md border border-zinc-800 h-28 w-full relative bg-[#090b0f]">
-                          <img src={dept.image_url} alt={dept.name} className="object-cover w-full h-full" />
-                        </div>
-                      )}
-
-                      <p className="mt-2.5 text-xs text-zinc-400 line-clamp-3 leading-relaxed">{dept.description}</p>
-
-                      {dept.facilities.length > 0 && (
-                        <div className="mt-3.5 flex flex-wrap gap-1.5">
-                          {dept.facilities.map((fac, i) => (
-                            <span key={i} className="flex items-center gap-1.5 bg-[#090b0f] text-zinc-300 text-[11px] px-2 py-1 rounded-md border border-zinc-800/60">
-                              <FiLayers className="text-blue-500 text-[9px]" /> {fac}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="mt-4 flex justify-end gap-2 border-t border-zinc-800/60 pt-2.5">
-                      <button 
-                        onClick={() => handleEdit(dept)}
-                        className="flex items-center gap-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium py-1.5 px-2.5 rounded-md transition-colors cursor-pointer"
-                      >
-                        <FiEdit2 className="w-3 h-3" /> Edit
-                      </button>
-                      <button 
-                        onClick={() => handleDelete(dept._id)}
-                        className="flex items-center gap-1.5 bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 text-xs font-medium py-1.5 px-2.5 rounded-md border border-rose-900/30 transition-colors cursor-pointer"
-                      >
-                        <FiTrash2 className="w-3 h-3" /> Delete
-                      </button>
-                    </div>
+                {isFetchingMore && (
+                  <div className="flex justify-center items-center py-4 mt-4">
+                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent"></div>
+                    <span className="text-xs text-zinc-400 ml-2">Loading more sectors...</span>
                   </div>
-                ))}
-              </div>
+                )}
+                
+                {!hasMore && departments.length > 0 && (
+                  <p className="text-center text-[11px] text-zinc-600 mt-6">All clinical departments have been loaded</p>
+                )}
+              </>
             )}
           </div>
 

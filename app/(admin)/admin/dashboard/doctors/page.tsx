@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
-import { FiUser, FiActivity, FiClock, FiCalendar, FiAward, FiPlus, FiEdit2, FiTrash2, FiAlertCircle, FiCamera } from 'react-icons/fi';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
+import Image from 'next/image';
+import { FiUser, FiActivity, FiClock, FiCalendar, FiAward, FiPlus, FiEdit2, FiTrash2, FiAlertCircle, FiCamera, FiChevronDown, FiChevronUp } from 'react-icons/fi';
 
 interface IDoctorData {
   _id: string;
@@ -25,6 +26,15 @@ export default function DoctorManagement() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Expanded Row Tracking State
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  // Pagination & Lazy Loading States
+  const [page, setPage] = useState<number>(1);
+  const [hasMore, setHasMore] = useState<boolean>(true);
+  const [isFetchingMore, setIsFetchingMore] = useState<boolean>(false);
+  const LIMIT = 6; 
+
   // Form States
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
@@ -41,9 +51,69 @@ export default function DoctorManagement() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    fetchDoctors();
+  const observer = useRef<IntersectionObserver | null>(null);
+
+  const fetchDoctors = useCallback(async (pageNumber: number, isInitial: boolean = false) => {
+    try {
+      if (isInitial) setLoading(true);
+      else setIsFetchingMore(true);
+
+      const res = await fetch(`/api/doctors?page=${pageNumber}&limit=${LIMIT}`);
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      
+      if (!data || data.length === 0) {
+        setHasMore(false);
+        if (isInitial) setDoctors([]);
+        return;
+      }
+
+      if (isInitial) {
+        setDoctors(data);
+      } else {
+        setDoctors(prev => {
+          // Double fetching and repetition handler
+          const existingIds = new Set(prev.map(item => item._id));
+          const uniqueNewData = data.filter((item: IDoctorData) => !existingIds.has(item._id));
+          return [...prev, ...uniqueNewData];
+        });
+      }
+
+      if (data.length < LIMIT) {
+        setHasMore(false);
+      } else {
+        setHasMore(true);
+      }
+    } catch {
+      setError("Failed to load doctors directory");
+    } finally {
+      setLoading(false);
+      setIsFetchingMore(false);
+    }
   }, []);
+
+  useEffect(() => {
+    setPage(1);
+    setHasMore(true);
+    fetchDoctors(1, true);
+  }, [fetchDoctors]);
+
+  const lastElementRef = useCallback((node: HTMLDivElement | null) => {
+    if (loading || isFetchingMore) return;
+    if (observer.current) observer.current.disconnect();
+
+    observer.current = new IntersectionObserver(entries => {
+      if (entries[0].isIntersecting && hasMore) {
+        setPage(prevPage => {
+          const nextPage = prevPage + 1;
+          fetchDoctors(nextPage, false);
+          return nextPage;
+        });
+      }
+    });
+
+    if (node) observer.current.observe(node);
+  }, [loading, isFetchingMore, hasMore, fetchDoctors]);
 
   const generateSlug = (text: string) => {
     return text
@@ -62,21 +132,6 @@ export default function DoctorManagement() {
     }
   };
 
-  async function fetchDoctors() {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await fetch('/api/doctors');
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      setDoctors(data);
-    } catch {
-      setError("Failed to load doctors directory");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -92,6 +147,10 @@ export default function DoctorManagement() {
     setExpertise(prev => 
       prev.includes(item) ? prev.filter(i => i !== item) : [...prev, item]
     );
+  };
+
+  const toggleExpand = (id: string) => {
+    setExpandedId(prev => (prev === id ? null : id));
   };
 
   const resetForm = () => {
@@ -144,7 +203,9 @@ export default function DoctorManagement() {
       }
 
       resetForm();
-      fetchDoctors();
+      setPage(1);
+      setHasMore(true);
+      fetchDoctors(1, true);
     } catch (err: any) {
       setError(err.message || "Something went wrong while saving profile");
     } finally {
@@ -152,7 +213,8 @@ export default function DoctorManagement() {
     }
   };
 
-  const handleEdit = (doc: IDoctorData) => {
+  const handleEdit = (doc: IDoctorData, e: React.MouseEvent) => {
+    e.stopPropagation(); // Event bubble limit framework trigger fix
     setEditingId(doc._id);
     setName(doc.name);
     setSlug(doc.slug);
@@ -167,13 +229,16 @@ export default function DoctorManagement() {
     setImageUrl(doc.image_url || null);
   };
 
-  const handleDelete = async (slug: string) => {
+  const handleDelete = async (slug: string, e: React.MouseEvent) => {
+    e.stopPropagation(); // Event bubble limit framework trigger fix
     if (!confirm("Are you sure you want to delete this doctor?")) return;
     try {
       setError(null);
       const res = await fetch(`/api/doctors/${slug}`, { method: 'DELETE' });
       if (!res.ok) throw new Error();
-      fetchDoctors();
+      setPage(1);
+      setHasMore(true);
+      fetchDoctors(1, true);
     } catch {
       setError("Failed to delete doctor account");
     }
@@ -203,8 +268,8 @@ export default function DoctorManagement() {
 
         <div className="grid gap-6 lg:grid-cols-3">
           
-          {/* Form Panel */}
-          <div className="rounded-md border border-zinc-800/80 bg-[#11141a] p-5 h-fit max-h-[90vh] overflow-y-auto">
+          {/* Action Input Form Panel */}
+          <div className="rounded-md border border-zinc-800/80 bg-[#11141a] p-5 h-fit max-h-[90vh] overflow-y-auto chunk-scrollbar">
             <h2 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
               {editingId ? <FiEdit2 className="text-blue-500" /> : <FiPlus className="text-blue-500" />}
               {editingId ? 'Modify Doctor Profile' : 'Register New Doctor'}
@@ -376,11 +441,11 @@ export default function DoctorManagement() {
             </form>
           </div>
 
-          {/* Directory View Panel */}
+          {/* Compact List Style View Panel */}
           <div className="lg:col-span-2">
             <div className="mb-5">
               <h1 className="text-xl font-semibold tracking-wide text-white">Medical Specialists Directory</h1>
-              <p className="mt-0.5 text-xs text-zinc-400">View and administer registered healthcare practitioners</p>
+              <p className="mt-0.5 text-xs text-zinc-400">Click a doctor row to toggle expand detailed file</p>
             </div>
 
             {doctors.length === 0 ? (
@@ -389,73 +454,126 @@ export default function DoctorManagement() {
                 <h3 className="mt-3 text-xs font-medium text-zinc-400">No medical profiles discovered</h3>
               </div>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {doctors.map((doc) => (
-                  <div key={doc._id} className="flex flex-col justify-between rounded-md border border-zinc-800 bg-[#11141a] p-4 transition-all hover:border-zinc-700">
-                    <div>
-                      <div className="flex items-start gap-3">
-                        <div className="h-16 w-16 shrink-0 overflow-hidden rounded-md border border-zinc-800 bg-[#090b0f]">
-                          {doc.image_url ? (
-                            <img src={doc.image_url} alt={doc.name} className="object-cover w-full h-full" />
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center text-zinc-600">
-                              <FiCamera className="w-5 h-5" />
+              <>
+                <div className="space-y-3">
+                  {doctors.map((doc, index) => {
+                    const isLastElement = doctors.length === index + 1;
+                    const isExpanded = expandedId === doc._id;
+
+                    return (
+                      <div 
+                        key={doc._id} 
+                        ref={isLastElement ? lastElementRef : null}
+                        onClick={() => toggleExpand(doc._id)}
+                        className={`flex flex-col rounded-md border border-zinc-800 bg-[#11141a] transition-all hover:border-zinc-700 cursor-pointer overflow-hidden ${
+                          isExpanded ? 'ring-1 ring-blue-500/30' : ''
+                        }`}
+                      >
+                        {/* List style header item */}
+                        <div className="flex items-center justify-between p-4 select-none">
+                          <div className="flex items-center gap-4">
+                            <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full border border-zinc-800 bg-[#090b0f] relative">
+                              {doc.image_url ? (
+                                <Image src={doc.image_url} alt={doc.name} fill className="object-cover" sizes="40px" />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center text-zinc-600">
+                                  <FiUser className="w-4 h-4" />
+                                </div>
+                              )}
                             </div>
-                          )}
+                            <div>
+                              <h3 className="font-semibold text-white text-sm sm:text-base leading-tight">{doc.name}</h3>
+                              <p className="text-xs text-zinc-400 flex items-center gap-1.5 mt-0.5">
+                                <span className="text-blue-400 font-medium">{doc.role}</span>
+                                <span className="text-zinc-600">•</span>
+                                <span>{doc.department || 'General'}</span>
+                              </p>
+                            </div>
+                          </div>
+                          <div className="text-zinc-500 bg-[#090b0f] p-1.5 rounded-md border border-zinc-800">
+                            {isExpanded ? <FiChevronUp className="w-4 h-4 text-blue-500" /> : <FiChevronDown className="w-4 h-4" />}
+                          </div>
                         </div>
-                        
-                        <div className="space-y-0.5">
-                          <h3 className="font-semibold text-white text-base leading-tight">{doc.name}</h3>
-                          <p className="text-xs font-medium text-blue-400 flex items-center gap-1">
-                            <FiActivity className="text-[10px]" /> {doc.role}
-                          </p>
-                          <p className="text-xs text-zinc-400">
-                            Sector: <span className="text-zinc-300">{doc.department || 'General'}</span>
-                          </p>
-                          <p className="text-[11px] text-zinc-500 font-medium">Practice: {doc.experience}</p>
-                        </div>
+
+                        {/* Extended panel details toggled here */}
+                        {isExpanded && (
+                          <div className="px-4 pb-4 border-t border-zinc-800/60 bg-[#141820]/40 space-y-4 pt-3">
+                            <div className="flex flex-col sm:flex-row gap-4">
+                              {/* Left Profile Image area inside expand */}
+                              <div className="h-28 w-28 shrink-0 overflow-hidden rounded-md border border-zinc-800 bg-[#090b0f] relative mx-auto sm:mx-0">
+                                {doc.image_url ? (
+                                  <Image src={doc.image_url} alt={doc.name} fill className="object-cover" sizes="112px" />
+                                ) : (
+                                  <div className="flex h-full w-full items-center justify-center text-zinc-600">
+                                    <FiCamera className="w-6 h-6" />
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Right Data Grid Info */}
+                              <div className="flex-1 space-y-2">
+                                <div className="text-xs text-zinc-400 bg-[#090b0f] border border-zinc-800/50 p-2.5 rounded-md">
+                                  <span className="text-[10px] block font-semibold text-zinc-500 uppercase tracking-wider mb-0.5">Qualifications & Degrees</span>
+                                  <span className="text-zinc-200 font-medium">{doc.degree}</span>
+                                  <span className="text-zinc-500 block text-[11px] mt-1">Experience: {doc.experience}</span>
+                                </div>
+
+                                <div>
+                                  <span className="text-[10px] block font-semibold text-zinc-500 uppercase tracking-wider">Biography</span>
+                                  <p className="text-xs text-zinc-300 italic leading-relaxed mt-0.5">"{doc.about}"</p>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Core meta timings */}
+                            <div className="grid gap-2 sm:grid-cols-3 border-t border-zinc-800/40 pt-3 text-xs text-zinc-400">
+                              <div className="flex items-center gap-2">
+                                <FiClock className="text-zinc-500 shrink-0" />
+                                <span>OPD: <strong className="text-zinc-300 font-medium">{doc.opd_timing || 'N/A'}</strong></span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <FiCalendar className="text-zinc-500 shrink-0" />
+                                <span className="truncate">Schedule: <strong className="text-blue-400 font-medium">{doc.expertise?.join(', ') || 'None'}</strong></span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <FiAward className="text-blue-500 shrink-0" />
+                                <span>Contact: <strong className="text-zinc-300 font-medium">{doc.appointment_number}</strong></span>
+                              </div>
+                            </div>
+
+                            {/* Actions panel row footer inside expand layout */}
+                            <div className="mt-2 flex justify-end gap-2 border-t border-zinc-800/60 pt-3">
+                              <button 
+                                onClick={(e) => handleEdit(doc, e)}
+                                className="flex items-center gap-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium py-1.5 px-3 rounded-md transition-colors cursor-pointer"
+                              >
+                                <FiEdit2 className="w-3 h-3" /> Edit Profile
+                              </button>
+                              <button 
+                                onClick={(e) => handleDelete(doc.slug, e)}
+                                className="flex items-center gap-1.5 bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 text-xs font-medium py-1.5 px-3 rounded-md border border-rose-900/30 transition-colors cursor-pointer"
+                              >
+                                <FiTrash2 className="w-3 h-3" /> Remove Record
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
+                    );
+                  })}
+                </div>
 
-                      <div className="mt-3 text-xs text-zinc-400 bg-[#090b0f] border border-zinc-800/50 p-2 rounded-md">
-                        <span className="text-[10px] block font-semibold text-zinc-500 uppercase tracking-wider mb-0.5">Qualifications:</span>
-                        {doc.degree}
-                      </div>
-
-                      <p className="mt-2.5 text-xs text-zinc-400 line-clamp-3 italic leading-relaxed">"{doc.about}"</p>
-
-                      <div className="mt-3.5 space-y-1.5 border-t border-zinc-800/60 pt-2.5 text-xs">
-                        <div className="flex items-center gap-2 text-zinc-400">
-                          <FiClock className="text-zinc-500 shrink-0" />
-                          <span>OPD: <strong className="text-zinc-300 font-normal">{doc.opd_timing || 'N/A'}</strong></span>
-                        </div>
-                        <div className="flex items-start gap-2 text-zinc-400">
-                          <FiCalendar className="text-zinc-500 shrink-0 mt-0.5" />
-                          <p className="line-clamp-1">Schedule: <span className="text-blue-400">{doc.expertise?.join(', ') || 'None'}</span></p>
-                        </div>
-                        <div className="flex items-center gap-2 text-zinc-400">
-                          <FiAward className="text-blue-500 shrink-0" />
-                          <span>Contact: <strong className="text-zinc-300 font-normal">{doc.appointment_number}</strong></span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-4 flex justify-end gap-2 border-t border-zinc-800/60 pt-2.5">
-                      <button 
-                        onClick={() => handleEdit(doc)}
-                        className="flex items-center gap-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium py-1.5 px-2.5 rounded-md transition-colors cursor-pointer"
-                      >
-                        <FiEdit2 className="w-3 h-3" /> Edit
-                      </button>
-                      <button 
-                        onClick={() => handleDelete(doc.slug)}
-                        className="flex items-center gap-1.5 bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 text-xs font-medium py-1.5 px-2.5 rounded-md border border-rose-900/30 transition-colors cursor-pointer"
-                      >
-                        <FiTrash2 className="w-3 h-3" /> Delete
-                      </button>
-                    </div>
+                {isFetchingMore && (
+                  <div className="flex justify-center items-center py-4 mt-4">
+                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent"></div>
+                    <span className="text-xs text-zinc-400 ml-2">Loading more files...</span>
                   </div>
-                ))}
-              </div>
+                )}
+                
+                {!hasMore && doctors.length > 0 && (
+                  <p className="text-center text-[11px] text-zinc-600 mt-6">All clinical specialists records have been listed</p>
+                )}
+              </>
             )}
           </div>
 

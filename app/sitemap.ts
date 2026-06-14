@@ -1,91 +1,64 @@
-import { MetadataRoute } from "next";
+import { MetadataRoute } from 'next';
 
-import { departments } from "@/data/departments";
+const BASE_URL = 'https://hajelahospital.com';
 
-import { doctors } from "@/data/doctors";
+interface IDynamicSlug {
+  slug: string;
+  updatedAt?: string;
+}
 
-export default function sitemap():
-  MetadataRoute.Sitemap {
-
-  const baseUrl =
-    "https://hajelahospital.com";
-
-  /* STATIC PAGES */
-
-  const staticPages = [
-
-    "",
-
-    "/about",
-
-    "/departments",
-
-    "/doctors",
-
-    "/gallery",
-
-    "/contact",
-
-    "/appointment",
-
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  
+  const staticRoutes = [
+    '',
+    '/about',
+    '/departments',
+    '/doctors',
+    '/services',
+    '/awards',
+    '/gallery/event',
+    '/gallery/videos',
+    '/gallery/news-events',
+    '/contact',
+    '/appointment',
   ].map((route) => ({
-
-    url: `${baseUrl}${route}`,
-
+    url: `${BASE_URL}${route}`,
     lastModified: new Date(),
-
-    changeFrequency:
-      "weekly" as const,
-
-    priority:
-      route === "" ? 1 : 0.8,
-
+    changeFrequency: 'weekly' as const,
+    priority: route === '' ? 1.0 : 0.8,
   }));
 
-  /* DEPARTMENT PAGES */
+  let serviceRoutes: MetadataRoute.Sitemap = [];
+  try {
+    const res = await fetch(`${BASE_URL}/api/services`, { cache: 'no-store' });
+    if (res.ok) {
+      const data: IDynamicSlug[] = await res.json();
+      serviceRoutes = data.map((item) => ({
+        url: `${BASE_URL}/services/${item.slug}`,
+        lastModified: item.updatedAt ? new Date(item.updatedAt) : new Date(),
+        changeFrequency: 'monthly' as const,
+        priority: 0.6,
+      }));
+    }
+  } catch (error) {
+    console.error('Failed to parse services map tokens:', error);
+  }
 
-  const departmentPages =
-    departments.map((dept) => ({
+  let doctorRoutes: MetadataRoute.Sitemap = [];
+  try {
+    const res = await fetch(`${BASE_URL}/api/doctors`, { cache: 'no-store' });
+    if (res.ok) {
+      const data: IDynamicSlug[] = await res.json();
+      doctorRoutes = data.map((item) => ({
+        url: `${BASE_URL}/doctors/${item.slug}`,
+        lastModified: item.updatedAt ? new Date(item.updatedAt) : new Date(),
+        changeFrequency: 'monthly' as const,
+        priority: 0.6,
+      }));
+    }
+  } catch (error) {
+    console.error('Failed to parse doctors map tokens:', error);
+  }
 
-      url:
-        `${baseUrl}/departments/${dept.slug}`,
-
-      lastModified:
-        new Date(),
-
-      changeFrequency:
-        "weekly" as const,
-
-      priority: 0.9,
-
-    }));
-
-  /* DOCTOR PAGES */
-
-  const doctorPages =
-    doctors.map((doctor) => ({
-
-      url:
-        `${baseUrl}/doctors/${doctor.slug}`,
-
-      lastModified:
-        new Date(),
-
-      changeFrequency:
-        "monthly" as const,
-
-      priority: 0.8,
-
-    }));
-
-  return [
-
-    ...staticPages,
-
-    ...departmentPages,
-
-    ...doctorPages,
-
-  ];
-
+  return [...staticRoutes, ...serviceRoutes, ...doctorRoutes];
 }

@@ -3,18 +3,22 @@ import db_connect from "@/lib/db";
 import { Award } from "@/app/api/models/award";
 import { upload_image } from "@/lib/cloudinary";
 
-// 🔴 Vercel caching ke liye
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-// 1. GET: Fetch all awards (sorted by order then year)
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await db_connect();
 
-    // 🔴 Sort by order first, then by year
+    const { searchParams } = new URL(request.url);
+    const page = parseInt(searchParams.get("page") || "1", 10);
+    const limit = parseInt(searchParams.get("limit") || "8", 10);
+    const skip = (page - 1) * limit;
+
     const awards = await Award.find({})
-      .sort({ order: 1, year: -1 })  // order ascending, phir year descending
+      .sort({ order: 1, year: -1 })
+      .skip(skip)
+      .limit(limit)
       .lean();
 
     return NextResponse.json(awards, { 
@@ -32,15 +36,13 @@ export async function GET() {
   }
 }
 
-// 2. POST: Upload Image to Cloudinary & Save to MongoDB
 export async function POST(request: Request) {
   try {
     await db_connect();
 
     const body = await request.json();
-    const { title, description, image, year, category, order } = body;  // 🔴 order add kiya
+    const { title, description, image, year, category, order } = body;
 
-    // 🔴 Better validation with error messages
     const missingFields = [];
     if (!title) missingFields.push('title');
     if (!description) missingFields.push('description');
@@ -55,7 +57,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // 🔴 Category validation (case insensitive)
     const validCategories = ["trophy award", "certifications"];
     if (!validCategories.includes(category.toLowerCase())) {
       return NextResponse.json(
@@ -64,7 +65,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // 🔴 Year validation
     const currentYear = new Date().getFullYear();
     if (year < 1900 || year > currentYear + 5) {
       return NextResponse.json(
@@ -73,7 +73,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // --- Cloudinary Integration ---
     let uploadedImage;
     try {
       uploadedImage = await upload_image(image, "awards");
@@ -89,7 +88,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // 🔴 Create entry in MongoDB with order field
     const newAward = await Award.create({
       title: title.trim(),
       description: description.trim(),
@@ -97,7 +95,7 @@ export async function POST(request: Request) {
       image_id: uploadedImage.public_id,
       year: Number(year),
       category: category.toLowerCase(),
-      order: order !== undefined ? Number(order) : 999,  // 🔴 order add kiya
+      order: order !== undefined ? Number(order) : 999,
     });
 
     return NextResponse.json(newAward, { status: 201 });

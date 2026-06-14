@@ -2,22 +2,25 @@ import { NextResponse } from "next/server";
 import db_connect from "@/lib/db";
 import { service } from "@/app/api/models/service";
 
-// 🔴 Vercel caching ke liye
 export const dynamic = 'force-dynamic';
-export const revalidate = 3600; // 1 hour cache
+export const revalidate = 0;
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     await db_connect();
 
-    // 🔴 .lean() for faster response (2-3x faster)
-    // 🔴 sort by order for consistent display
+    const { searchParams } = new URL(req.url);
+    const page = parseInt(searchParams.get("page") || "1", 10);
+    const limit = parseInt(searchParams.get("limit") || "8", 10);
+    const skip = (page - 1) * limit;
+
     const services = await service
       .find({})
       .sort({ order: 1, createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
       .lean();
 
-    // 🔴 Cache headers for Vercel CDN
     return NextResponse.json(services, {
       status: 200,
       headers: {
@@ -26,7 +29,7 @@ export async function GET() {
     });
 
   } catch (error) {
-    console.error("GET Services Error:", error); // 🔴 Log for debugging
+    console.error("GET Services Error:", error);
     return NextResponse.json(
       { error: "Unable to fetch services" },
       { status: 500 }

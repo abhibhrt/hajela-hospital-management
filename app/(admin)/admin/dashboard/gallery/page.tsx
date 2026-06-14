@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
+import Image from "next/image";
 import {
   FiPlus,
   FiTrash2,
@@ -34,35 +35,82 @@ export default function GalleryManagement() {
   const [selectedFilter, setSelectedFilter] = useState<string>("all");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    fetchPhotos();
-  }, [selectedFilter]);
+  // Pagination states
+  const [page, setPage] = useState<number>(1);
+  const [hasMore, setHasMore] = useState<boolean>(true);
+  const [isFetchingMore, setIsFetchingMore] = useState<boolean>(false);
+  const LIMIT = 9;
 
-  async function fetchPhotos() {
+  const observer = useRef<IntersectionObserver | null>(null);
+
+  const fetchPhotos = useCallback(async (pageNumber: number, isInitial: boolean = false) => {
     try {
-      setLoading(true);
-      const url =
-        selectedFilter === "all"
-          ? "/api/gallery"
-          : `/api/gallery?category=${selectedFilter}`;
+      if (isInitial) setLoading(true);
+      else setIsFetchingMore(true);
 
-      const res = await fetch(url, {
-        cache: "no-store",
-      });
+      const baseUrl = selectedFilter === "all" ? "/api/gallery" : `/api/gallery?category=${selectedFilter}`;
+      const separator = baseUrl.includes("?") ? "&" : "?";
+      const url = `${baseUrl}${separator}page=${pageNumber}&limit=${LIMIT}`;
+
+      const res = await fetch(url, { cache: "no-store" });
       const data = await res.json();
 
       if (!res.ok) {
         throw new Error(data.error || "Failed to fetch gallery records");
       }
 
-      setPhotos(data);
+      if (!data || data.length === 0) {
+        setHasMore(false);
+        if (isInitial) setPhotos([]);
+        return;
+      }
+
+      if (isInitial) {
+        setPhotos(data);
+      } else {
+        setPhotos(prev => {
+          const existingIds = new Set(prev.map(item => item._id));
+          const uniqueNewData = data.filter((item: IGalleryData) => !existingIds.has(item._id));
+          return [...prev, ...uniqueNewData];
+        });
+      }
+
+      if (data.length < LIMIT) {
+        setHasMore(false);
+      } else {
+        setHasMore(true);
+      }
     } catch (err: any) {
       console.log(err);
       setError(err.message || "Failed to retrieve media library items.");
     } finally {
       setLoading(false);
+      setIsFetchingMore(false);
     }
-  }
+  }, [selectedFilter]);
+
+  useEffect(() => {
+    setPage(1);
+    setHasMore(true);
+    fetchPhotos(1, true);
+  }, [selectedFilter, fetchPhotos]);
+
+  const lastElementRef = useCallback((node: HTMLDivElement | null) => {
+    if (loading || isFetchingMore) return;
+    if (observer.current) observer.current.disconnect();
+
+    observer.current = new IntersectionObserver(entries => {
+      if (entries[0].isIntersecting && hasMore) {
+        setPage(prevPage => {
+          const nextPage = prevPage + 1;
+          fetchPhotos(nextPage, false);
+          return nextPage;
+        });
+      }
+    });
+
+    if (node) observer.current.observe(node);
+  }, [loading, isFetchingMore, hasMore, fetchPhotos]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -90,11 +138,7 @@ export default function GalleryManagement() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          title,
-          category,
-          image,
-        }),
+        body: JSON.stringify({ title, category, image }),
       });
 
       const data = await res.json();
@@ -112,7 +156,9 @@ export default function GalleryManagement() {
         fileInput.value = "";
       }
 
-      await fetchPhotos();
+      setPage(1);
+      setHasMore(true);
+      await fetchPhotos(1, true);
     } catch (err: any) {
       console.log(err);
       setError(err.message || "File upload failed.");
@@ -135,7 +181,9 @@ export default function GalleryManagement() {
         throw new Error(data.error || "Removal transaction failed.");
       }
 
-      await fetchPhotos();
+      setPage(1);
+      setHasMore(true);
+      await fetchPhotos(1, true);
     } catch (err: any) {
       console.log(err);
       setError(err.message || "Failed to finalize asset removal.");
@@ -154,7 +202,7 @@ export default function GalleryManagement() {
   }
 
   return (
-    <div className="min-h-screen bg-[#090b0f] p-6 text-zinc-100 antialiased sm:p-8">
+    <div className="min-h-screen bg-[#090b0f] text-zinc-100 antialiased">
       <div className="mx-auto max-w-7xl">
         
         {error && (
@@ -212,7 +260,7 @@ export default function GalleryManagement() {
                 <input
                   id="gallery-file-input"
                   type="file"
-                  accept="image/*, video/*"
+                  accept="image/*"
                   onChange={handleImageChange}
                   required
                   className="w-full text-xs text-zinc-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-zinc-800 file:text-zinc-200 file:cursor-pointer hover:file:bg-zinc-700"
@@ -220,11 +268,13 @@ export default function GalleryManagement() {
               </div>
 
               {image && (
-                <div className="overflow-hidden rounded-md border border-zinc-800 h-32 bg-[#090b0f]">
-                  <img
+                <div className="overflow-hidden rounded-md border border-zinc-800 h-32 bg-[#090b0f] relative">
+                  <Image
                     src={image}
                     alt="Upload Preview"
-                    className="h-full w-full object-cover"
+                    fill
+                    className="object-cover"
+                    unoptimized
                   />
                 </div>
               )}
@@ -251,7 +301,7 @@ export default function GalleryManagement() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 rounded-md border border-zinc-800 bg-[#11141a] px-3 py-1.5">
+              <div className="flex items-center gap-2 rounded-md border border-zinc-800 bg-[#11141a] px-3 py-1.5 w-fit">
                 <FiFilter className="text-zinc-500 text-sm" />
                 <select
                   value={selectedFilter}
@@ -276,41 +326,60 @@ export default function GalleryManagement() {
                 </h3>
               </div>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-                {photos.map((photo) => (
-                  <div
-                    key={photo._id}
-                    className="group relative aspect-square overflow-hidden rounded-md border border-zinc-800 bg-[#11141a]"
-                  >
-                    <img
-                      src={photo.image_url}
-                      alt={photo.title}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent" />
-
-                    <div className="absolute top-2.5 left-2.5">
-                      <span className="rounded-md border border-zinc-800 bg-[#090b0f]/90 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-blue-400">
-                        {photo.category}
-                      </span>
-                    </div>
-
-                    <div className="absolute bottom-0 inset-x-0 flex items-center justify-between p-3.5">
-                      <p className="truncate text-xs font-medium text-white pr-2">
-                        {photo.title}
-                      </p>
-
-                      <button
-                        onClick={() => handleDelete(photo._id)}
-                        className="rounded-md border border-rose-900/40 bg-rose-950/80 p-1.5 text-rose-400 transition-colors hover:bg-rose-900 shrink-0 cursor-pointer"
+              <>
+                <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+                  {photos.map((photo, idx) => {
+                    const isLastElement = photos.length === idx + 1;
+                    return (
+                      <div
+                        key={photo._id}
+                        ref={isLastElement ? lastElementRef : null}
+                        className="group relative aspect-square overflow-hidden rounded-md border border-zinc-800 bg-[#11141a]"
                       >
-                        <FiTrash2 className="h-3 w-3" />
-                      </button>
-                    </div>
+                        <Image
+                          src={photo.image_url}
+                          alt={photo.title}
+                          fill
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                          className="object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent" />
+
+                        <div className="absolute top-2.5 left-2.5">
+                          <span className="rounded-md border border-zinc-800 bg-[#090b0f]/90 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-blue-400">
+                            {photo.category}
+                          </span>
+                        </div>
+
+                        <div className="absolute bottom-0 inset-x-0 flex items-center justify-between p-3.5">
+                          <p className="truncate text-xs font-medium text-white pr-2">
+                            {photo.title}
+                          </p>
+
+                          <button
+                            onClick={() => handleDelete(photo._id)}
+                            className="rounded-md border border-rose-900/40 bg-rose-950/80 p-1.5 text-rose-400 transition-colors hover:bg-rose-900 shrink-0 cursor-pointer"
+                          >
+                            <FiTrash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {isFetchingMore && (
+                  <div className="flex justify-center items-center py-4 mt-4">
+                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent"></div>
+                    <span className="text-xs text-zinc-400 ml-2">Syncing gallery grid...</span>
                   </div>
-                ))}
-              </div>
+                )}
+
+                {!hasMore && photos.length > 0 && (
+                  <p className="text-center text-[11px] text-zinc-600 mt-6">All verified gallery assets loaded</p>
+                )}
+              </>
             )}
           </div>
 
