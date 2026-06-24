@@ -72,7 +72,7 @@ export default function ContactPage() {
 
       doctor: "Dr. Sanjeev Johri,",
 
-      number: "9977744455",
+      number: "9575052525",
 
       icon: "💊",
 
@@ -104,7 +104,7 @@ export default function ContactPage() {
 
       slug: "pediatrics-nicu",
 
-      doctor: "Dr. Juned Hasan",
+      doctor: "Dr. Saurabh Kumar",
 
       number: "9131365005",
 
