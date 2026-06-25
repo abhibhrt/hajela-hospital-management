@@ -22,7 +22,7 @@ export default function Appointment() {
 
     {
       title: "General Medicine",
-      number: "9977744455",
+      number: "9575052525",
       icon: "💊",
     },
 
@@ -39,10 +39,10 @@ export default function Appointment() {
     },
 
     {
-  title: "ICCU & Critical Care",
-  number: "9827014395",
-  icon: "/icons/iccu.png",
-},
+      title: "ICCU & Critical Care",
+      number: "9575052525",
+      icon: "/icons/iccu.png",
+    },
 
     {
       title: "Cochlear Implant Centre",
@@ -50,17 +50,17 @@ export default function Appointment() {
       icon: "🦻",
     },
 
-   {
-  title: "Sonology & Imaging",
-  number: "7777802362",
-  icon: "/icons/sonologys.png",
-},
+    {
+      title: "Sonology & Imaging",
+      number: "7777802362",
+      icon: "/icons/sonologys.png",
+    },
 
     {
-  title: "ENT & Voice Disorders",
-  number: "7777802365",
-  icon: "/icons/ents.png",
-},
+      title: "ENT & Voice Disorders",
+      number: "7777802365",
+      icon: "/icons/ents.png",
+    },
 
     {
       title: "Orthopaedics & Joint Replacement",
@@ -76,13 +76,13 @@ export default function Appointment() {
 
     {
       title: "Pediatrics & NICU",
-      number: "9131365005",
+      number: "9575052525",
       icon: "👶",
     },
 
     {
       title: "Emergency & Trauma Care",
-      number: "07552773393",
+      number: "9575052525",
       icon: "🚨",
     },
 
@@ -270,10 +270,10 @@ backdrop-blur-2xl
 
           </p>
 
-          
+
 
         </div>
-        
+
 
         {/* MAIN CONTAINER */}
 
@@ -518,9 +518,9 @@ backdrop-blur-2xl
                 {departments.map((dept, index) => (
 
                   <div
-  key={index}
+                    key={index}
 
-  className="
+                    className="
   group
 
   bg-white/[0.08]
@@ -542,24 +542,24 @@ backdrop-blur-2xl
   transition-all
   duration-300
   "
->
-<div className="mb-3">
-  {typeof dept.icon === "string" &&
-  dept.icon.startsWith("/icons") ? (
-    <Image
-      src={dept.icon}
-      alt={dept.title}
-      width={52}
-      height={52}
-      className="object-contain"
-    />
-  ) : (
-    <div className="text-4xl">{dept.icon}</div>
-  )}
-</div>
+                  >
+                    <div className="mb-3">
+                      {typeof dept.icon === "string" &&
+                        dept.icon.startsWith("/icons") ? (
+                        <Image
+                          src={dept.icon}
+                          alt={dept.title}
+                          width={52}
+                          height={52}
+                          className="object-contain"
+                        />
+                      ) : (
+                        <div className="text-4xl">{dept.icon}</div>
+                      )}
+                    </div>
 
-                   <h4
-  className="
+                    <h4
+                      className="
   mt-4
 
   text-xl
@@ -572,7 +572,7 @@ backdrop-blur-2xl
   bg-clip-text
   text-transparent
   "
->
+                    >
 
                       {dept.title}
 
@@ -596,7 +596,7 @@ backdrop-blur-2xl
 
                     <a
                       href={`tel:+91${dept.number}`}
-className="
+                      className="
 mt-6
 
 inline-flex
@@ -628,7 +628,7 @@ hover:shadow-[0_15px_40px_rgba(6,182,212,0.5)]
 transition-all
 duration-300
 "
->
+                    >
 
                       <Phone
                         className="
@@ -641,11 +641,11 @@ duration-300
 
                     </a>
 
-                    
+
 
                   </div>
 
-                  
+
 
                 ))}
 
@@ -658,9 +658,9 @@ duration-300
         </div>
         <div className="flex justify-center mt-8">
 
-  <Link
-    href="/contact"
-    className="
+          <Link
+            href="/contact"
+            className="
     inline-flex
     items-center
     justify-center
@@ -686,17 +686,17 @@ duration-300
     transition-all
     duration-300
     "
-  >
-    📞 View All Contacts
-  </Link>
+          >
+            📞 View All Contacts
+          </Link>
 
-</div>
+        </div>
 
       </div>
-      
+
 
     </section>
-    
+
 
   );
 

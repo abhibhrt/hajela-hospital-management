@@ -21,15 +21,15 @@ export default function ContactPage() {
   const departments = [
 
     {
-  department: "ENT & Voice Disorders",
-  slug: "ent-voice-disorders",
-  doctor: "Dr. Anupriya Hajela Shah",
-  number: "7777802365",
-  icon: "/icons/ents.png",
-  emergency: false,
-  description:
-    "Advanced diagnosis and treatment for sinus problems, ear infections, hearing disorders, allergies, throat diseases and professional voice complications.",
-},
+      department: "ENT & Voice Disorders",
+      slug: "ent-voice-disorders",
+      doctor: "Dr. Anupriya Hajela Shah",
+      number: "7777802365",
+      icon: "/icons/ents.png",
+      emergency: false,
+      description:
+        "Advanced diagnosis and treatment for sinus problems, ear infections, hearing disorders, allergies, throat diseases and professional voice complications.",
+    },
 
     {
       department: "IVF & Infertility Centre",
@@ -106,7 +106,7 @@ export default function ContactPage() {
 
       doctor: "Dr. Saurabh Kumar",
 
-      number: "9131365005",
+      number: "9575052525",
 
       icon: "👶",
 
@@ -133,16 +133,16 @@ export default function ContactPage() {
         "Advanced diagnostic imaging facilities including digital X-rays, ultrasound scanning and precision radiology evaluations.",
     },
 
-   {
-  department: "Sonology & Imaging Services",
-  slug: "sonology-imaging-services",
-  doctor: "Imaging & Sonography Team",
-  number: "7777802362",
-  icon: "/icons/sonologys.png",
-  emergency: false,
-  description:
-    "Advanced ultrasound scanning, pregnancy sonography, abdominal imaging and diagnostic radiology support.",
-},
+    {
+      department: "Sonology & Imaging Services",
+      slug: "sonology-imaging-services",
+      doctor: "Imaging & Sonography Team",
+      number: "7777802362",
+      icon: "/icons/sonologys.png",
+      emergency: false,
+      description:
+        "Advanced ultrasound scanning, pregnancy sonography, abdominal imaging and diagnostic radiology support.",
+    },
     {
       department: "Pathology",
 
@@ -160,16 +160,16 @@ export default function ContactPage() {
         "Fast and accurate pathology testing, laboratory services and modern diagnostic evaluations with advanced technology.",
     },
 
-   {
-  department: "ICCU & Critical Care",
-  slug: "iccu-critical-care",
-  doctor: "Critical Care Unit",
-  number: "9575052525",
-  icon: "/icons/iccu.png",
-  emergency: true,
-  description:
-    "Round-the-clock ICU monitoring, ventilator support and emergency intensive care management for critical patients.",
-},
+    {
+      department: "ICCU & Critical Care",
+      slug: "iccu-critical-care",
+      doctor: "Critical Care Unit",
+      number: "9575052525",
+      icon: "/icons/iccu.png",
+      emergency: true,
+      description:
+        "Round-the-clock ICU monitoring, ventilator support and emergency intensive care management for critical patients.",
+    },
     {
       department: "Cochlear Implant Centre",
 
@@ -396,7 +396,7 @@ export default function ContactPage() {
 
             <div
               key={index}
-className="
+              className="
 group
 
 relative
@@ -418,7 +418,7 @@ hover:-translate-y-1
 transition-all
 duration-300
 "
->
+            >
 
               {dept.emergency && (
 
@@ -449,24 +449,24 @@ duration-300
               )}
 
               <div className="h-16 flex items-center">
-  {typeof dept.icon === "string" &&
-  dept.icon.startsWith("/icons") ? (
-    <Image
-      src={dept.icon}
-      alt={dept.department}
-      width={64}
-      height={64}
-      className="
+                {typeof dept.icon === "string" &&
+                  dept.icon.startsWith("/icons") ? (
+                  <Image
+                    src={dept.icon}
+                    alt={dept.department}
+                    width={64}
+                    height={64}
+                    className="
         object-contain
         transition-all
         duration-300
         group-hover:scale-110
       "
-    />
-  ) : (
-    <div className="text-5xl">{dept.icon}</div>
-  )}
-</div>
+                  />
+                ) : (
+                  <div className="text-5xl">{dept.icon}</div>
+                )}
+              </div>
 
               <h3
                 className="
