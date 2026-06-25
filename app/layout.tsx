@@ -47,33 +47,28 @@ export const metadata: Metadata = {
     "Trauma Care Hospital",
   ],
 
-  authors: [
-    {
-      name: "Hajela Hospital",
-    },
-  ],
-
+  authors: [{ name: "Hajela Hospital" }],
   creator: "Hajela Hospital",
   publisher: "Hajela Hospital",
 
   formatDetection: {
     email: false,
-    address: false,
-    telephone: false,
+    address: true,
+    telephone: true, 
   },
 
   openGraph: {
-    title: "Hajela Hospital Bhopal | Advanced Healthcare Services",
+    title: "Hajela Hospital Bhopal | Best Multispeciality Hospital in Bhopal",
     description:
       "Advanced healthcare services with experienced doctors, IVF, ENT, Orthopaedics, ICU, NICU, Robotic Surgery and Emergency Care in Bhopal.",
     url: "https://hajelahospital.com",
     siteName: "Hajela Hospital",
     images: [
       {
-        url: "/images/Logo.avif",
+        url: "/images/Logo.avif", 
         width: 1200,
         height: 630,
-        alt: "Hajela Hospital Bhopal",
+        alt: "Hajela Hospital Bhopal - Advanced Healthcare Services",
       },
     ],
     locale: "en_IN",
@@ -82,9 +77,9 @@ export const metadata: Metadata = {
 
   twitter: {
     card: "summary_large_image",
-    title: "Hajela Hospital Bhopal",
+    title: "Hajela Hospital Bhopal | Best Multispeciality Hospital",
     description:
-      "Advanced healthcare services with expert doctors and modern medical facilities.",
+      "Advanced healthcare services with expert doctors and modern medical facilities in Bhopal.",
     images: ["/images/Logo.avif"],
   },
 
@@ -101,10 +96,10 @@ export const metadata: Metadata = {
   },
 
   alternates: {
-    canonical: "https://hajelahospital.com",
+    canonical: "/",
   },
 
-  category: "hospital",
+  category: "medical",
 };
 
 export default function RootLayout({
@@ -112,6 +107,61 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  
+  const hospitalSchema = {
+    "@context": "https://schema.org",
+    "@type": "Hospital",
+    "@id": "https://hajelahospital.com/#hospital",
+    "name": "Hajela Hospital",
+    "image": "https://hajelahospital.com/images/Logo.avif", 
+    "url": "https://hajelahospital.com",
+    "telephone": "+91-755-2773393", 
+    "priceRange": "$$", 
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": "Geetanjali Complex, Near Mata Mandir Square, Kotra Sultanabad",
+      "addressLocality": "Bhopal",
+      "addressRegion": "Madhya Pradesh",
+      "postalCode": "462003",
+      "addressCountry": "IN",
+    },
+    "hasMap": "https://maps.app.goo.gl/6gbCpFzNFFMkpHPV7",
+    "areaServed": {
+      "@type": "City",
+      "name": "Bhopal",
+    },
+    "sameAs": [
+      "https://www.facebook.com/HajelaOfficial/",
+      "https://www.instagram.com/hajela.hospital.bhopal/",
+    ],
+    "geo": {
+      "@type": "GeoCoordinates",
+      "latitude": 23.2599, 
+      "longitude": 77.4126,
+    },
+    "openingHoursSpecification": [
+      {
+        "@type": "OpeningHoursSpecification",
+        "dayOfWeek": [
+          "Monday",
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday",
+          "Saturday",
+          "Sunday"
+        ],
+        "opens": "00:00",
+        "closes": "23:59"
+      }
+    ],
+    "medicalSpecialty": [
+      "EmergencyCare",
+      "Otolaryngology", 
+      "Orthopedics"
+    ],
+  };
+
   return (
     <html
       lang="en"
@@ -122,54 +172,13 @@ export default function RootLayout({
       antialiased
       `}
     >
-      <body className="min-h-full flex flex-col">
-        {/* SCHEMA MARKUP */}
+      <head>
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "Hospital",
-              name: "Hajela Hospital",
-              image: "https://hajelahospital.com/images/Logo.avif",
-              url: "https://hajelahospital.com",
-              telephone: "07552773393",
-              address: {
-                "@type": "PostalAddress",
-                streetAddress:
-                  "Geetanjali Complex, Near Mata Mandir Square, Kotra Sultanabad",
-                addressLocality: "Bhopal",
-                addressRegion: "Madhya Pradesh",
-                postalCode: "462003",
-                addressCountry: "IN",
-              },
-              hasMap: "https://maps.app.goo.gl/6gbCpFzNFFMkpHPV7",
-              areaServed: {
-                "@type": "City",
-                name: "Bhopal",
-              },
-              sameAs: [
-                "https://www.facebook.com/HajelaOfficial/",
-                "https://www.instagram.com/hajela.hospital.bhopal/",
-              ],
-              geo: {
-                "@type": "GeoCoordinates",
-                latitude: "23.2599",
-                longitude: "77.4126",
-              },
-              openingHours: "Mo-Su 00:00-23:59",
-              medicalSpecialty: [
-                "ENT",
-                "Orthopaedics",
-                "IVF",
-                "Critical Care",
-                "Radiology",
-                "Emergency Care",
-              ],
-            }),
-          }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(hospitalSchema) }}
         />
-
+      </head>
+      <body className="min-h-full flex flex-col">
         {children}
       </body>
     </html>

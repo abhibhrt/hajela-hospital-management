@@ -1,27 +1,12 @@
 import { MetadataRoute } from "next";
 
-export default function robots():
-  MetadataRoute.Robots {
-
+export default function robots(): MetadataRoute.Robots {
   return {
-
     rules: {
-
       userAgent: "*",
-
       allow: "/",
-
-      disallow: [
-
-        "/api/",
-
-      ],
-
+      disallow: "/api/",
     },
-
-    sitemap:
-      "https://hajelahospital.com/sitemap.xml",
-
+    sitemap: "https://hajelahospital.com/sitemap.xml",
   };
-
 }

@@ -164,7 +164,7 @@ export default function ContactPage() {
   department: "ICCU & Critical Care",
   slug: "iccu-critical-care",
   doctor: "Critical Care Unit",
-  number: "9827014395",
+  number: "9575052525",
   icon: "/icons/iccu.png",
   emergency: true,
   description:
@@ -194,7 +194,7 @@ export default function ContactPage() {
 
       doctor: "Emergency Response Team",
 
-      number: "07552773393",
+      number: "9575052525",
 
       icon: "🚨",
 
